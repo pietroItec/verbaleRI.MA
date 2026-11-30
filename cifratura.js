@@ -4,6 +4,12 @@
 // autenticato) + testo cifrato AES-256-GCM, chiave da PBKDF2-SHA256.
 const Cifratura = (() => {
   const MAGIA = 'RIMA1';
+  // Cosa tiene il pacchetto salvato sul telefono. Va aumentato quando decifra() comincia a tenere
+  // un dato nuovo di dati.bin: il telefono con un pacchetto più vecchio richiede la password (senza
+  // password dati.bin non si può decifrare di nuovo). 2 = con le tariffe.
+  // Serve perché un'app vecchia può decifrare un dati.bin nuovo e perdere i dati che non conosce:
+  // il pacchetto salvato ha la versione giusta ma gli mancano dei pezzi.
+  const FORMATO = 2;
 
   function leggiIntestazione(buf) {
     const b = new Uint8Array(buf);
@@ -43,8 +49,13 @@ const Cifratura = (() => {
       for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
       modelli[nome] = u;
     }
-    return { versione: t.versione, modulo: contenuto.modulo, modelli, tariffe: contenuto.tariffe || null };
+    return { formato: FORMATO, versione: t.versione, modulo: contenuto.modulo, modelli, tariffe: contenuto.tariffe || null };
   }
 
-  return { leggiIntestazione, decifra };
+  // Pacchetti salvati prima di "formato": senza tariffe vengono da un'app vecchia (formato 1).
+  function completo(p) {
+    return (p.formato || ('tariffe' in p ? 2 : 1)) >= FORMATO;
+  }
+
+  return { leggiIntestazione, decifra, completo };
 })();

@@ -4,6 +4,14 @@
 // ('incarico-v' + versione): dopo l'aggiornamento il telefono mostra da solo le voci nuove.
 const NOVITA = [
   {
+    versione: 5,
+    data: '2026-11-30',
+    voci: [
+      "Timbro del cliente: il pulsante «Fotografa timbro» apre subito la fotocamera. Per usare una foto già fatta c'è «Carica timbro…».",
+      "Prezzi A2 e A3: su alcuni telefoni non comparivano. Se succedeva anche a te, l'app ti chiede una volta la password del modulo e poi i prezzi tornano.",
+    ],
+  },
+  {
     versione: 4,
     data: '2026-11-30',
     voci: [

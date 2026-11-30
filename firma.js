@@ -14,10 +14,12 @@ const Firma = (() => {
   }
 
   // Pulsante che apre la scelta di un'immagine (file, galleria o fotocamera).
-  function pulsanteImmagine(testo, onFile) {
+  // Con fotocamera = true sul telefono si apre subito la fotocamera posteriore.
+  function pulsanteImmagine(testo, onFile, fotocamera = false) {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
+    if (fotocamera) input.setAttribute('capture', 'environment');
     input.hidden = true;
     input.addEventListener('change', () => {
       const file = input.files[0];
@@ -49,25 +51,31 @@ const Firma = (() => {
     let fotoTimbro = null, togliTimbro = null;
     if (opzioni.timbro) {
       area.append(imgTimbro);
-      const scelta = pulsanteImmagine('Foto timbro…', async (file) => {
+      const usaTimbro = (fotocamera) => async (file) => {
         const url = await Immagini.scegli(file, {
           titolo: 'Foto del timbro',
           testo: 'Trascina gli angoli della cornice per lasciare dentro solo il timbro.',
           altra: 'Altra foto',
+          fotocamera,
         });
         if (!url) return;
         timbro = url;
         aggiornaTimbro();
         opzioni.timbro.onCambia(url);
-      });
-      fotoTimbro = scelta.b;
+      };
+      // Fotocamera diretta solo dove c'è un touch (telefono, tablet): sul computer sarebbe
+      // un doppione di «Carica timbro…».
+      const scatta = pulsanteImmagine('Fotografa timbro', usaTimbro(true), true);
+      scatta.b.hidden = !matchMedia('(any-pointer: coarse)').matches;
+      const carica = pulsanteImmagine('Carica timbro…', usaTimbro(false));
+      fotoTimbro = scatta.b;
       togliTimbro = pulsante('Rimuovi timbro');
       togliTimbro.addEventListener('click', () => {
         timbro = '';
         aggiornaTimbro();
         opzioni.timbro.onCambia('');
       });
-      pulsanti.append(fotoTimbro, togliTimbro, scelta.input);
+      pulsanti.append(scatta.b, carica.b, togliTimbro, scatta.input, carica.input);
     }
     area.append(tela, suggerimento);
 
@@ -163,7 +171,7 @@ const Firma = (() => {
       imgTimbro.hidden = !timbro;
       if (timbro) imgTimbro.src = timbro;
       else imgTimbro.removeAttribute('src');
-      fotoTimbro.textContent = timbro ? 'Rifai foto timbro…' : 'Foto timbro…';
+      fotoTimbro.textContent = timbro ? 'Rifai foto timbro' : 'Fotografa timbro';
       togliTimbro.hidden = !timbro;
       aggiornaSuggerimento();
     }

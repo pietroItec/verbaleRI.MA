@@ -369,6 +369,9 @@ const Immagini = (() => {
     $('ritaglio-titolo').textContent = opzioni.titolo || 'Ritaglia';
     $('ritaglio-testo').textContent = opzioni.testo || 'Trascina gli angoli della cornice per lasciare dentro solo quello che serve.';
     $('ritaglio-altra').textContent = opzioni.altra || 'Altra immagine';
+    // «Altra foto» riapre la stessa scelta: la fotocamera se si era partiti da lì.
+    if (opzioni.fotocamera) $('ritaglio-file').setAttribute('capture', 'environment');
+    else $('ritaglio-file').removeAttribute('capture');
     return new Promise((fine) => {
       stato = { prep: null, ritaglio: null, fine, opzioni };
       mostra(file).catch((e) => {

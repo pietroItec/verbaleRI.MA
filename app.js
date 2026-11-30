@@ -697,7 +697,9 @@
     $('obbligo').hidden = false;
   }
 
-  // true se ha bloccato l'app per far scaricare il modulo nuovo
+  // true se ha bloccato l'app per far scaricare il modulo nuovo. Lo chiede anche se il modulo
+  // salvato è della versione giusta ma incompleto (decifrato da un'app vecchia: es. senza tariffe,
+  // e allora i prezzi non compaiono). Senza rete si continua con quello che c'è.
   async function controllaNuovoModulo() {
     if (navigator.onLine === false || !pacchetto) return false;
     let t;
@@ -706,7 +708,8 @@
     } catch (e) {
       return false; // offline o file assente: si usa quello salvato
     }
-    if (t.versione === pacchetto.versione || !$('obbligo').hidden) return false;
+    const aggiornato = t.versione === pacchetto.versione && Cifratura.completo(pacchetto);
+    if (aggiornato || !$('obbligo').hidden) return false;
     await salvaSubito();
     mostraSblocco(true);
     return true;

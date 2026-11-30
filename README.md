@@ -36,8 +36,9 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
 - **Firme**: facoltative, col dito. Se non firmi, il riquadro resta vuoto per timbro e firma a mano.
   - **ITEC**: oltre che col dito si può usare **Carica firma…** con un'immagine della firma (meglio
     un PNG trasparente; se ha lo sfondo bianco l'app lo toglie). Va caricata su ogni incarico.
-  - **Cliente** (e delegante nell'Allegato B): **Foto timbro…** fotografa il timbro, poi si firma
-    col dito sopra. Nel dialogo trascina gli angoli per lasciare dentro solo il timbro; la carta
+  - **Cliente** (e delegante nell'Allegato B): **Fotografa timbro** apre subito la fotocamera
+    (solo su telefono e tablet), **Carica timbro…** usa una foto già fatta; poi si firma col dito
+    sopra. Nel dialogo trascina gli angoli per lasciare dentro solo il timbro; la carta
     diventa trasparente. Se la pulizia cancella parte dell'inchiostro, togli la spunta «Togli lo
     sfondo». «Cancella firma» non tocca il timbro.
 - **Colore dell'app**: nell'Archivio, blu, verde, bordeaux o grigio. Vale solo per quel telefono.
@@ -129,6 +130,11 @@ Dopo ogni modifica a HTML, JS, CSS o icone:
 Se pubblichi solo un `dati.bin` nuovo non serve: la richiesta della password arriva da sola. Se
 vuoi spiegare cosa è cambiato nel modulo, aggiungi comunque una voce in `novita.js` e aumenta
 `VERSIONE`.
+
+Se `dati.bin` comincia a contenere un dato nuovo (come le tariffe), che `cifratura.js` deve leggere
+e tenere, aumenta anche `FORMATO` in `cifratura.js`. Un'app vecchia può decifrare il `dati.bin`
+nuovo e salvarlo senza quel dato. Con `FORMATO` più alto, l'app aggiornata se ne accorge e chiede
+di nuovo la password. È successo con le tariffe: su un iPhone i prezzi non comparivano.
 
 Prova in locale (il pacchetto di prova `dati-prova.bin` è escluso da git):
 
