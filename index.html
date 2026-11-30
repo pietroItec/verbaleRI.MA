@@ -21,6 +21,12 @@
     <button type="button" id="aggiorna-app">Aggiorna l'app</button>
   </div>
 
+  <div id="avviso-installa" class="banner" hidden>
+    <span>Installa l'app sul telefono: si apre dall'icona e funziona senza rete.</span>
+    <button type="button" id="installa-ora" class="primario">Installa</button>
+    <button type="button" id="installa-non-ora">Non ora</button>
+  </div>
+
   <!-- Sblocco: l'unica cosa visibile senza password -->
   <main id="sblocco" class="sblocco" hidden>
     <img src="icone/icona-192.png" alt="" width="72" height="72">
@@ -72,6 +78,11 @@
     </header>
     <ul id="archivio-elenco" class="elenco"></ul>
     <section class="strumenti">
+      <div id="installa-sezione" hidden>
+        <h2>App sul telefono</h2>
+        <p>Installala per aprirla dall'icona, anche senza rete.</p>
+        <button type="button" id="installa-archivio">Installa sul telefono</button>
+      </div>
       <h2>Copia di sicurezza</h2>
       <p>Gli incarichi restano solo su questo telefono. Esporta ogni tanto una copia (con le firme).</p>
       <div class="pulsanti">
@@ -93,6 +104,16 @@
       <a id="apri-pdf" class="pulsante" target="_blank" rel="noopener">Apri</a>
       <a id="scarica-pdf" class="pulsante">Scarica</a>
       <button type="button" id="chiudi-risultato">Chiudi</button>
+    </div>
+  </dialog>
+
+  <!-- Istruzioni per installare l'app -->
+  <dialog id="installa" class="pannello piccolo">
+    <h2>Installa sul telefono</h2>
+    <div id="installa-passi" class="passi"></div>
+    <div class="pulsanti colonna">
+      <button type="button" id="copia-indirizzo" hidden>Copia indirizzo</button>
+      <button type="button" id="chiudi-installa" class="primario grande">Ho capito</button>
     </div>
   </dialog>
 

@@ -13,9 +13,13 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
 
 1. Con la rete, apri l'indirizzo con **Safari** (iPhone) o **Chrome** (Android).
 2. Scrivi la password del modulo e premi **Sblocca**: serve solo la prima volta.
-3. Installa l'app:
-   - **iPhone:** pulsante Condividi → **Aggiungi alla schermata Home**.
+3. Installa l'app. Finché non è installata, in alto compare l'avviso **Installa**, che apre la
+   richiesta di installazione (Android) o mostra i passaggi per il tuo telefono:
+   - **iPhone:** pulsante Condividi (sugli iPhone aggiornati è nel menu **⋯** in basso a destra) →
+     **Aggiungi alla schermata Home** → **Aggiungi**.
    - **Android:** menu ⋮ → **Installa app** (o «Aggiungi a schermata Home»).
+   - Se il link è stato aperto dentro un'altra app (Mail, WhatsApp…) l'installazione non c'è:
+     apri l'indirizzo direttamente in Safari o Chrome.
 4. **Solo iPhone:** apri l'app dall'icona nuova e scrivi di nuovo la password. L'app installata
    non vede quello che hai fatto in Safari.
 5. Da qui funziona anche in modalità aereo.

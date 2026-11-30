@@ -3,7 +3,7 @@
 // il telefono vede il nuovo service worker e mostra "Aggiorna l'app".
 // Il modulo cifrato (dati.bin) invece va sempre prima in rete e poi in cache, quindi un modulo
 // nuovo arriva anche senza cambiare VERSIONE.
-const VERSIONE = 'incarico-v1';
+const VERSIONE = 'incarico-v2';
 const FILE = [
   './',
   'index.html',
@@ -17,6 +17,7 @@ const FILE = [
   'icone/icona-192.png',
   'icone/icona-512.png',
   'icone/apple-touch-icon.png',
+  'icone/icona-maskable-512.png',
 ];
 
 self.addEventListener('install', (e) => {

@@ -580,6 +580,127 @@
     }).catch((e) => console.warn('service worker non registrato', e));
   }
 
+  // ---------- Installazione sul telefono ----------
+  // Né iPhone né Android propongono da soli l'installazione in modo evidente: un avviso la
+  // suggerisce finché l'app non viene aperta dall'icona. Dove il browser lo permette (Chrome su
+  // Android) il pulsante apre la richiesta di sistema, altrimenti mostra i passaggi da fare a mano.
+  const UA = navigator.userAgent;
+  const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  const ANDROID = /Android/.test(UA);
+  const INDIRIZZO = new URL('./', location.href).href;
+  const ICONA_CONDIVIDI = '<svg class="icona" viewBox="0 0 24 24" role="img" aria-label="Condividi">'
+    + '<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" '
+    + 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  let richiestaInstallazione = null;
+
+  function installata() {
+    return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  }
+  function aggiornaInstallazione() {
+    const si = installata();
+    $('avviso-installa').hidden = si || memoria.leggi('installaNonOra') === '1';
+    $('installa-sezione').hidden = si;
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    richiestaInstallazione = e;
+  });
+  window.addEventListener('appinstalled', () => {
+    richiestaInstallazione = null;
+    memoria.scrivi('installaNonOra', '1');
+    aggiornaInstallazione();
+  });
+  const modoApp = matchMedia('(display-mode: standalone)');
+  if (modoApp.addEventListener) modoApp.addEventListener('change', aggiornaInstallazione);
+
+  // Testi statici (nessun dato inserito dall'utente): si possono usare come HTML.
+  function istruzioniInstallazione() {
+    if (IOS && !/Safari\//.test(UA)) {
+      return {
+        passi: [
+          "Questa pagina è aperta dentro un'altra app, che non permette di installarla.",
+          "Tocca <b>Copia indirizzo</b> qui sotto, apri <b>Safari</b>, incolla l'indirizzo e vai.",
+          'In Safari tocca <b>Installa</b> nell\'avviso in alto e segui i passaggi.',
+        ],
+      };
+    }
+    if (IOS) {
+      const altroBrowser = /CriOS|FxiOS|EdgiOS/.test(UA);
+      return {
+        passi: [
+          altroBrowser
+            ? `Tocca il pulsante <b>Condividi</b> ${ICONA_CONDIVIDI} in alto a destra, nella barra dell'indirizzo.`
+            : `Tocca il pulsante <b>Condividi</b> ${ICONA_CONDIVIDI}. Sugli iPhone aggiornati è nel menu <b>⋯</b> in basso a destra; sui più vecchi è direttamente nella barra in basso.`,
+          'Scorri e tocca <b>Aggiungi alla schermata Home</b>.',
+          "Lascia attivo <b>Apri come app web</b>, se c'è, e tocca <b>Aggiungi</b>.",
+          "Apri l'app dall'icona <b>Incarico 462</b> e scrivi di nuovo la password: l'app installata non vede lo sblocco fatto nel browser.",
+        ],
+        nota: "Non trovi «Aggiungi alla schermata Home»? Allora la pagina è aperta dentro un'altra app (Mail, WhatsApp…): copia l'indirizzo e aprilo in Safari.",
+      };
+    }
+    if (ANDROID) {
+      return {
+        passi: [
+          'Apri il menu <b>⋮</b> in alto a destra di Chrome.',
+          'Tocca <b>Installa app</b>, oppure <b>Aggiungi a schermata Home</b> e poi <b>Installa</b>.',
+          "L'icona <b>Incarico 462</b> compare tra le app: da lì si apre anche senza rete.",
+        ],
+        nota: "Non vedi il menu ⋮? La pagina è aperta dentro un'altra app (WhatsApp, Gmail…): scegli «Apri in Chrome» oppure copia l'indirizzo e aprilo in Chrome. Con Samsung Internet: menu ≡ → «Aggiungi pagina a» → «Schermata Home».",
+      };
+    }
+    return {
+      passi: [
+        'Apri questo indirizzo dal telefono: su iPhone con <b>Safari</b>, su Android con <b>Chrome</b>.',
+        "Poi tocca <b>Installa</b> nell'avviso in alto.",
+      ],
+    };
+  }
+
+  function mostraIstruzioni() {
+    const { passi, nota } = istruzioniInstallazione();
+    const box = $('installa-passi');
+    box.innerHTML = '<ol>' + passi.map((p) => '<li>' + p + '</li>').join('') + '</ol>'
+      + (nota ? '<p class="nota">' + nota + '</p>' : '');
+    box.append(h('p', { class: 'nome-file' }, INDIRIZZO));
+    const copia = $('copia-indirizzo');
+    copia.hidden = !(navigator.clipboard && navigator.clipboard.writeText);
+    copia.textContent = 'Copia indirizzo';
+    $('installa').showModal();
+  }
+
+  async function installa() {
+    const richiesta = richiestaInstallazione;
+    if (!richiesta) { mostraIstruzioni(); return; }
+    richiestaInstallazione = null; // si può usare una volta sola
+    try {
+      await richiesta.prompt();
+      const scelta = await richiesta.userChoice;
+      if (scelta.outcome === 'accepted') {
+        memoria.scrivi('installaNonOra', '1');
+        aggiornaInstallazione();
+      }
+    } catch (e) {
+      mostraIstruzioni();
+    }
+  }
+
+  $('installa-ora').addEventListener('click', installa);
+  $('installa-archivio').addEventListener('click', () => { $('archivio').close(); installa(); });
+  $('installa-non-ora').addEventListener('click', () => {
+    memoria.scrivi('installaNonOra', '1');
+    aggiornaInstallazione();
+  });
+  $('chiudi-installa').addEventListener('click', () => $('installa').close());
+  $('copia-indirizzo').addEventListener('click', async () => {
+    const copia = $('copia-indirizzo');
+    try {
+      await navigator.clipboard.writeText(INDIRIZZO);
+      copia.textContent = 'Indirizzo copiato';
+    } catch (e) {
+      copia.textContent = "Non riesco a copiarlo: tieni premuto l'indirizzo";
+    }
+  });
+
   // ---------- Prove in locale ----------
   if (LOCALE) {
     window.__prova = {
@@ -597,6 +718,7 @@
   // ---------- Avvio ----------
   async function avvio() {
     registraSW();
+    aggiornaInstallazione();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     let salvato = null;
     try { salvato = await DB.leggi('modulo', 'corrente'); } catch (e) { salvato = null; }
