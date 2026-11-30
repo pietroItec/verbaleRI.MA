@@ -1,10 +1,13 @@
-"""Cifra il modulo (PDF vuoti + campi + schema) in dati.bin, l'unico file del modulo che va online.
+"""Cifra il modulo (PDF vuoti + campi + schema + tariffe) in dati.bin, l'unico file del modulo che va online.
 
     .venv\\Scripts\\python strumenti\\crea-pacchetto.py                 crea dati.bin (chiede la password)
     .venv\\Scripts\\python strumenti\\crea-pacchetto.py --decifra       rimette i sorgenti in privato\\
 
 Opzioni: --rev rev09, --cartella privato, --file dati.bin, --password-env NOME (solo per le prove:
 legge la password dalla variabile d'ambiente NOME invece di chiederla).
+
+Le tariffe A2/A3 (prezzi suggeriti in base ai kW) stanno in privato\\tariffe.json: se il file c'è
+finiscono cifrate in dati.bin insieme al modulo.
 
 Formato di dati.bin (lo legge cifratura.js):
   "RIMA1" | 1 byte lunghezza versione | versione (ASCII) | 4 byte iterazioni (big endian) |
@@ -61,6 +64,11 @@ def cifra(args):
         "sorgenti": {f.name: f.read_text(encoding="utf-8-sig")
                      for f in (cart / f"schema-{args.rev}.json", cart / f"geometria-{args.rev}.json")},
     }
+    tariffe = cart / "tariffe.json"
+    if tariffe.exists():
+        contenuto["tariffe"] = json.loads(tariffe.read_text(encoding="utf-8-sig"))
+    else:
+        print("Nota: privato\\tariffe.json non c'è, il pacchetto non avrà prezzi suggeriti.")
     chiaro = json.dumps(contenuto, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     versione = f"{args.rev}-{hashlib.sha256(chiaro).hexdigest()[:10]}".encode("ascii")
 
@@ -100,6 +108,8 @@ def decifra(args):
         (cart / file).write_bytes(base64.b64decode(contenuto["modelli"][nome]))
     for nome, testo in contenuto.get("sorgenti", {}).items():
         (cart / nome).write_text(testo, encoding="utf-8")
+    if "tariffe" in contenuto:
+        (cart / "tariffe.json").write_text(json.dumps(contenuto["tariffe"], ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Versione {versione}: sorgenti rimessi in {cart}")
 
 

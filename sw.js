@@ -3,13 +3,14 @@
 // il telefono vede il nuovo service worker e mostra "Aggiorna l'app".
 // Il modulo cifrato (dati.bin) invece va sempre prima in rete e poi in cache, quindi un modulo
 // nuovo arriva anche senza cambiare VERSIONE.
-const VERSIONE = 'incarico-v2';
+const VERSIONE = 'incarico-v3';
 const FILE = [
   './',
   'index.html',
   'stile.css',
   'app.js',
   'cifratura.js',
+  'immagini.js',
   'firma.js',
   'genera-pdf.js',
   'vendor/pdf-lib.min.js',

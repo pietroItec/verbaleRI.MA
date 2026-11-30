@@ -30,6 +30,16 @@
   }
 }
 
+/* Colori dell'app (Archivio → Colore dell'app); il blu è quello predefinito qui sopra */
+:root[data-colore="verde"] { --primario: #1f6b4a; --accento: #e5f2eb; }
+:root[data-colore="bordeaux"] { --primario: #8a1c3a; --accento: #f8e8ee; }
+:root[data-colore="grigio"] { --primario: #374151; --accento: #eceef2; }
+@media (prefers-color-scheme: dark) {
+  :root[data-colore="verde"] { --primario: #4fb886; --accento: #1d3a2e; }
+  :root[data-colore="bordeaux"] { --primario: #e0708e; --accento: #3d1f29; }
+  :root[data-colore="grigio"] { --primario: #a3acbb; --accento: #2a303b; }
+}
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -58,7 +68,7 @@ button, .pulsante {
 button.primario, .pulsante.primario { background: var(--primario); border-color: var(--primario); color: var(--primario-testo); font-weight: 600; }
 button.grande { width: 100%; font-size: 17px; min-height: 50px; }
 button.pericolo { color: var(--errore); border-color: var(--errore); }
-button.piccolo { min-height: 36px; padding: 6px 10px; font-size: 14px; }
+button.piccolo, .pulsante.piccolo { min-height: 36px; padding: 6px 10px; font-size: 14px; }
 button:active { transform: translateY(1px); }
 
 /* Barre */
@@ -103,6 +113,11 @@ button:active { transform: translateY(1px); }
 .campo input:focus { outline: 2px solid var(--primario); outline-offset: 1px; }
 .campo.da-controllare input { border-color: var(--avviso); background: var(--avviso-sfondo); }
 .campo .aiuto { font-size: 13px; color: var(--avviso); }
+.campo .suggerimento {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;
+  font-size: 13px; color: var(--tenue);
+}
+.campo .suggerimento button { color: var(--primario); border-color: var(--primario); }
 .campo.dipendente, .casella.dipendente { margin-left: 34px; }
 
 .casella {
@@ -130,9 +145,37 @@ button:active { transform: translateY(1px); }
 .firma { margin-bottom: 14px; }
 .firma > span { display: block; font-size: 14px; color: var(--tenue); margin-bottom: 4px; }
 .firma-area { position: relative; border: 1px dashed var(--tenue); border-radius: 10px; background: #fff; overflow: hidden; }
-.firma-tela { display: block; width: 100%; touch-action: none; }
+.firma-tela { position: relative; display: block; width: 100%; touch-action: none; }
+.firma-timbro {
+  position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+}
 .firma-vuota { position: absolute; inset: 0; display: grid; place-content: center; color: #8a93a5; pointer-events: none; }
-.firma button { margin-top: 6px; }
+.firma-vuota.con-timbro { place-content: end center; padding-bottom: 6px; font-size: 14px; }
+.firma-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+
+/* Ritaglio di firma caricata e foto del timbro */
+.ritaglio-area {
+  position: relative; width: fit-content; max-width: 100%; margin: 8px auto 12px; overflow: hidden;
+  touch-action: none; border-radius: 6px;
+  background: repeating-conic-gradient(#e4e7ec 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}
+#ritaglio-tela { display: block; max-width: 100%; max-height: 50vh; }
+.ritaglio-cornice {
+  position: absolute; border: 2px solid var(--primario); cursor: move;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35);
+}
+.maniglia {
+  position: absolute; width: 28px; height: 28px; margin: -15px; border-radius: 50%;
+  background: var(--primario); border: 3px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4);
+}
+.maniglia[data-angolo="no"] { left: 0; top: 0; cursor: nwse-resize; }
+.maniglia[data-angolo="ne"] { right: 0; top: 0; cursor: nesw-resize; }
+.maniglia[data-angolo="so"] { left: 0; bottom: 0; cursor: nesw-resize; }
+.maniglia[data-angolo="se"] { right: 0; bottom: 0; cursor: nwse-resize; }
+#ritaglio .nota { color: var(--tenue); font-size: 14px; margin: 4px 0; }
+#ritaglio .attesa { text-align: center; padding: 40px 0; color: var(--tenue); font-weight: 600; }
+#ritaglio h2 { margin: 0 0 4px; }
 
 /* Piede */
 .piede {
@@ -176,3 +219,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .strumenti { padding: 8px 16px 40px; }
 .strumenti h2 { font-size: 16px; margin: 20px 0 4px; }
 .strumenti p { color: var(--tenue); font-size: 14px; margin: 4px 0 10px; }
+.colori { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.colore {
+  position: relative; display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 8px 14px 8px 10px; cursor: pointer; font-size: 15px;
+  border: 1px solid var(--bordo); border-radius: 999px; background: var(--carta);
+}
+.colore input { position: absolute; opacity: 0; pointer-events: none; }
+.colore .campione { width: 22px; height: 22px; border-radius: 50%; flex: none; }
+.colore.scelto { border-color: var(--primario); box-shadow: inset 0 0 0 1px var(--primario); font-weight: 600; }
+.colore:focus-within { outline: 2px solid var(--primario); outline-offset: 2px; }

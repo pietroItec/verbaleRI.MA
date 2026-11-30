@@ -3,7 +3,7 @@
 App per telefono (iPhone e Android) che compila l'incarico per le verifiche DPR 462/01 e
 produce il PDF, anche senza rete. Si installa dal browser come app (PWA), non serve nessuno store.
 
-Il modulo (PDF, testi e posizioni dei campi) è **cifrato** nel file `dati.bin`: online c'è solo
+Il modulo (PDF, testi, posizioni dei campi e tariffe) è **cifrato** nel file `dati.bin`: online c'è solo
 codice generico e un file illeggibile senza password. I dati dei clienti restano sul telefono e
 non vengono inviati da nessuna parte.
 
@@ -29,11 +29,22 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
 - Compila le sezioni: tutto si salva da solo a ogni modifica.
 - Le sezioni dell'**Allegato A** compaiono se spunti «più impianti con diverse ubicazioni», quelle
   dell'**Allegato B** se spunti «soggetto delegato». Nel PDF gli allegati ci sono solo in quei casi.
+- **Prezzi A2/A3**: scrivendo i kW l'importo si compila con la tariffa. Si può cambiare: da quel
+  momento resta il valore scritto a mano, e sotto compare la tariffa con **Usa tariffa** per
+  rimetterla. Se non lo tocchi, nel PDF va il prezzo di tariffa. Vale anche per le ubicazioni
+  dell'Allegato A.
 - **Firme**: facoltative, col dito. Se non firmi, il riquadro resta vuoto per timbro e firma a mano.
+  - **ITEC**: oltre che col dito si può usare **Carica firma…** con un'immagine della firma (meglio
+    un PNG trasparente; se ha lo sfondo bianco l'app lo toglie). Va caricata su ogni incarico.
+  - **Cliente** (e delegante nell'Allegato B): **Foto timbro…** fotografa il timbro, poi si firma
+    col dito sopra. Nel dialogo trascina gli angoli per lasciare dentro solo il timbro; la carta
+    diventa trasparente. Se la pulizia cancella parte dell'inchiostro, togli la spunta «Togli lo
+    sfondo». «Cancella firma» non tocca il timbro.
+- **Colore dell'app**: nell'Archivio, blu, verde, bordeaux o grigio. Vale solo per quel telefono.
 - In basso, «cose da controllare» elenca PEC mancante, POD mancante con A3, CF o P.IVA sbagliati.
   Sono solo avvisi: il PDF si genera lo stesso.
 - **Genera PDF** → **Condividi** (Mail, WhatsApp, Salva su File, Stampa) oppure **Apri** / **Scarica**.
-- **Archivio**: riapri, **duplica** (stesso cliente, data di oggi, senza firme) o elimina gli incarichi.
+- **Archivio**: riapri, **duplica** (stesso cliente, data di oggi, senza firme né timbri) o elimina gli incarichi.
 - **Esporta copia** salva un file con tutti gli incarichi (firme comprese) da tenere al sicuro;
   **Importa copia** li rimette, anche su un altro telefono.
 
@@ -74,6 +85,19 @@ Se `privato\` non c'è (per esempio su un altro PC), si ricrea da `dati.bin`:
 ```powershell
 .venv\Scripts\python strumenti\crea-pacchetto.py --decifra
 ```
+
+### Cambiare le tariffe A2/A3
+
+Le tariffe sono in `privato\tariffe.json` (cifrate dentro `dati.bin`, mai in chiaro su GitHub):
+una fascia per riga, `sotto` = limite escluso, `finoA` = limite compreso, l'ultima senza limite vale
+"oltre". Dopo la modifica:
+
+```powershell
+.venv\Scripts\python strumenti\crea-pacchetto.py
+```
+
+poi commit e push di `dati.bin`. Sui telefoni compare «nuova versione del modulo» e va riscritta la
+password. Gli importi già scritti a mano negli incarichi salvati non cambiano.
 
 ### Nuova revisione del modulo
 

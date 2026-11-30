@@ -1,22 +1,94 @@
 'use strict';
 // Riquadro per firmare col dito. Restituisce la firma come PNG (data URL) ritagliato sul tratto.
+// Opzioni: carica = la firma si può anche caricare da un'immagine (resta possibile firmare col dito);
+// timbro = { valore, onCambia }: foto del timbro mostrata sotto la tela, su cui si firma sopra.
 const Firma = (() => {
   const COLORE = '#14286e';
 
-  function crea(contenitore, valoreIniziale, onCambia) {
+  function pulsante(testo, classe = 'piccolo') {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = classe;
+    b.textContent = testo;
+    return b;
+  }
+
+  // Pulsante che apre la scelta di un'immagine (file, galleria o fotocamera).
+  function pulsanteImmagine(testo, onFile) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.hidden = true;
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      input.value = '';
+      if (file) onFile(file);
+    });
+    const b = pulsante(testo);
+    b.addEventListener('click', () => input.click());
+    return { b, input };
+  }
+
+  function crea(contenitore, valoreIniziale, onCambia, opzioni = {}) {
     const tela = document.createElement('canvas');
     tela.className = 'firma-tela';
-    const cancella = document.createElement('button');
-    cancella.type = 'button';
-    cancella.className = 'piccolo';
-    cancella.textContent = 'Cancella firma';
+    const cancella = pulsante('Cancella firma');
     const suggerimento = document.createElement('span');
     suggerimento.className = 'firma-vuota';
-    suggerimento.textContent = 'Firma qui col dito';
     const area = document.createElement('div');
     area.className = 'firma-area';
+    const pulsanti = document.createElement('div');
+    pulsanti.className = 'firma-pulsanti';
+    pulsanti.append(cancella);
+
+    // Timbro: immagine sotto la tela trasparente.
+    let timbro = opzioni.timbro ? opzioni.timbro.valore || '' : '';
+    const imgTimbro = document.createElement('img');
+    imgTimbro.className = 'firma-timbro';
+    imgTimbro.alt = 'Timbro';
+    let fotoTimbro = null, togliTimbro = null;
+    if (opzioni.timbro) {
+      area.append(imgTimbro);
+      const scelta = pulsanteImmagine('Foto timbro…', async (file) => {
+        const url = await Immagini.scegli(file, {
+          titolo: 'Foto del timbro',
+          testo: 'Trascina gli angoli della cornice per lasciare dentro solo il timbro.',
+          altra: 'Altra foto',
+        });
+        if (!url) return;
+        timbro = url;
+        aggiornaTimbro();
+        opzioni.timbro.onCambia(url);
+      });
+      fotoTimbro = scelta.b;
+      togliTimbro = pulsante('Rimuovi timbro');
+      togliTimbro.addEventListener('click', () => {
+        timbro = '';
+        aggiornaTimbro();
+        opzioni.timbro.onCambia('');
+      });
+      pulsanti.append(fotoTimbro, togliTimbro, scelta.input);
+    }
     area.append(tela, suggerimento);
-    contenitore.append(area, cancella);
+
+    if (opzioni.carica) {
+      const scelta = pulsanteImmagine('Carica firma…', async (file) => {
+        const url = await Immagini.scegli(file, {
+          titolo: 'Firma da immagine',
+          testo: 'Trascina gli angoli della cornice per lasciare dentro solo la firma.',
+        });
+        if (!url) return;
+        // la firma caricata si salva com'è (non riletta dalla tela), con la sua risoluzione
+        ctx.clearRect(0, 0, tela.width, tela.height);
+        box = null;
+        valore = url;
+        disegnaImmagine(url);
+        aggiornaSuggerimento();
+        onCambia(url);
+      });
+      pulsanti.append(scelta.b, scelta.input);
+    }
+    contenitore.append(area, pulsanti);
 
     const ctx = tela.getContext('2d');
     let dpr = 1;
@@ -80,9 +152,23 @@ const Firma = (() => {
     }
 
     function aggiornaSuggerimento() {
+      suggerimento.textContent = timbro ? 'Firma sopra il timbro col dito' : 'Firma qui col dito';
       suggerimento.hidden = !!valore;
+      suggerimento.classList.toggle('con-timbro', !!timbro);
       cancella.hidden = !valore;
     }
+
+    function aggiornaTimbro() {
+      if (!opzioni.timbro) return;
+      imgTimbro.hidden = !timbro;
+      if (timbro) imgTimbro.src = timbro;
+      else imgTimbro.removeAttribute('src');
+      fotoTimbro.textContent = timbro ? 'Rifai foto timbro…' : 'Foto timbro…';
+      togliTimbro.hidden = !timbro;
+      aggiornaSuggerimento();
+    }
+    aggiornaTimbro();
+    aggiornaSuggerimento();
 
     tela.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -116,6 +202,7 @@ const Firma = (() => {
     tela.addEventListener('pointerup', fine);
     tela.addEventListener('pointercancel', fine);
 
+    // Cancella solo la firma: il timbro resta.
     cancella.addEventListener('click', () => {
       ctx.clearRect(0, 0, tela.width, tela.height);
       box = null;

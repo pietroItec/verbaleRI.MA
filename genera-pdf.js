@@ -73,7 +73,7 @@ const GeneraPdf = (() => {
     return [modulo.nomeFile, rs, data].filter(Boolean).join(' - ') + '.pdf';
   }
 
-  async function genera({ modulo, modelli, valori, firme, debug }) {
+  async function genera({ modulo, modelli, valori, firme, timbri, debug }) {
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const NERO = rgb(0, 0, 0);
     const doc = await PDFDocument.create();
@@ -120,7 +120,14 @@ const GeneraPdf = (() => {
       pagina.drawText(testo, { x: tx, y: ty, size: corpo, font: f, color: colore });
     };
 
+    // Firme e timbri sono data URL PNG (con trasparenza) o JPEG (foto del timbro senza pulizia).
     const immagini = {};
+    const immagine = async (chiave, url) => {
+      if (!immagini[chiave]) {
+        immagini[chiave] = /^data:image\/jpe?g/i.test(url) ? await doc.embedJpg(url) : await doc.embedPng(url);
+      }
+      return immagini[chiave];
+    };
     const campi = indice(modulo);
     for (const [id, voce] of campi) {
       const c = voce.campo;
@@ -133,13 +140,22 @@ const GeneraPdf = (() => {
           pagina.drawText(id, { x: x + 0.5, y: y + h - 3.5, size: 3, font, color: rgb(0.9, 0, 0) });
         }
         if (c.tipo === 'firma') {
-          const url = visibile(voce, valori) ? firme[id] : '';
-          if (!url) continue;
-          if (!immagini[id]) immagini[id] = await doc.embedPng(url);
-          const img = immagini[id];
-          const s = Math.min((w - 4) / img.width, (h - 4) / img.height);
-          const dw = img.width * s, dh = img.height * s;
-          pagina.drawImage(img, { x: x + (w - dw) / 2, y: y + 1.5, width: dw, height: dh });
+          if (!visibile(voce, valori)) continue;
+          // prima il timbro, centrato nel riquadro, poi la firma sopra
+          const timbro = timbri && timbri[id];
+          if (timbro) {
+            const img = await immagine('timbro:' + id, timbro);
+            const s = Math.min((w - 4) / img.width, (h - 4) / img.height);
+            const dw = img.width * s, dh = img.height * s;
+            pagina.drawImage(img, { x: x + (w - dw) / 2, y: y + (h - dh) / 2, width: dw, height: dh });
+          }
+          const url = firme && firme[id];
+          if (url) {
+            const img = await immagine('firma:' + id, url);
+            const s = Math.min((w - 4) / img.width, (h - 4) / img.height);
+            const dw = img.width * s, dh = img.height * s;
+            pagina.drawImage(img, { x: x + (w - dw) / 2, y: y + 1.5, width: dw, height: dh });
+          }
           continue;
         }
         const testo = valoreStampa(voce, valori);
@@ -165,5 +181,5 @@ const GeneraPdf = (() => {
     return doc.save();
   }
 
-  return { genera, indice, visibile, valoreStampa, pagineIncluse, nomeFile, oggiIso, dataItaliana };
+  return { genera, indice, visibile, valoreStampa, pagineIncluse, nomeFile, oggiIso, dataItaliana, importo };
 })();

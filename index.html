@@ -83,6 +83,8 @@
         <p>Installala per aprirla dall'icona, anche senza rete.</p>
         <button type="button" id="installa-archivio">Installa sul telefono</button>
       </div>
+      <h2>Colore dell'app</h2>
+      <div id="colori" class="colori" role="radiogroup" aria-label="Colore dell'app"></div>
       <h2>Copia di sicurezza</h2>
       <p>Gli incarichi restano solo su questo telefono. Esporta ogni tanto una copia (con le firme).</p>
       <div class="pulsanti">
@@ -117,8 +119,36 @@
     </div>
   </dialog>
 
+  <!-- Ritaglio della firma caricata o della foto del timbro -->
+  <dialog id="ritaglio" class="pannello piccolo">
+    <h2 id="ritaglio-titolo">Ritaglia</h2>
+    <p id="ritaglio-testo" class="nota"></p>
+    <p id="ritaglio-attesa" class="attesa" hidden>Preparo l'immagine…</p>
+    <div id="ritaglio-area" class="ritaglio-area">
+      <canvas id="ritaglio-tela"></canvas>
+      <div id="ritaglio-cornice" class="ritaglio-cornice">
+        <span class="maniglia" data-angolo="no"></span>
+        <span class="maniglia" data-angolo="ne"></span>
+        <span class="maniglia" data-angolo="so"></span>
+        <span class="maniglia" data-angolo="se"></span>
+      </div>
+    </div>
+    <label id="ritaglio-sfondo-riga" class="casella">
+      <input type="checkbox" id="ritaglio-sfondo" checked>
+      <span>Togli lo sfondo (la carta diventa trasparente). Se sparisce parte dell'inchiostro, toglila.</span>
+    </label>
+    <p id="ritaglio-errore" class="errore" role="alert" hidden></p>
+    <div class="pulsanti colonna">
+      <button type="button" id="ritaglio-usa" class="primario grande">Usa</button>
+      <button type="button" id="ritaglio-altra">Altra immagine</button>
+      <input type="file" id="ritaglio-file" accept="image/*" hidden>
+      <button type="button" id="ritaglio-annulla">Annulla</button>
+    </div>
+  </dialog>
+
   <script src="vendor/pdf-lib.min.js"></script>
   <script src="cifratura.js"></script>
+  <script src="immagini.js"></script>
   <script src="firma.js"></script>
   <script src="genera-pdf.js"></script>
   <script src="app.js"></script>

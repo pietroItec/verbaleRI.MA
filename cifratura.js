@@ -43,7 +43,7 @@ const Cifratura = (() => {
       for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
       modelli[nome] = u;
     }
-    return { versione: t.versione, modulo: contenuto.modulo, modelli };
+    return { versione: t.versione, modulo: contenuto.modulo, modelli, tariffe: contenuto.tariffe || null };
   }
 
   return { leggiIntestazione, decifra };

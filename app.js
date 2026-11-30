@@ -25,6 +25,42 @@
     scrivi(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* non indispensabile */ } },
   };
 
+  // ---------- Colore dell'app ----------
+  // Preferenza del singolo telefono. Si applica subito: finché non parte avvio() è tutto nascosto.
+  const COLORI = [
+    { id: 'blu', nome: 'Blu', meta: '#1d3c78' },
+    { id: 'verde', nome: 'Verde', meta: '#1f6b4a' },
+    { id: 'bordeaux', nome: 'Bordeaux', meta: '#8a1c3a' },
+    { id: 'grigio', nome: 'Grigio', meta: '#374151' },
+  ];
+  function applicaColore(id) {
+    const c = COLORI.find((x) => x.id === id) || COLORI[0];
+    if (c.id === COLORI[0].id) delete document.documentElement.dataset.colore;
+    else document.documentElement.dataset.colore = c.id;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = c.meta;
+    return c.id;
+  }
+  let colore = applicaColore(memoria.leggi('colore'));
+
+  function costruisciColori() {
+    const box = $('colori');
+    const etichette = [];
+    for (const c of COLORI) {
+      const input = h('input', { type: 'radio', name: 'colore', value: c.id });
+      input.checked = c.id === colore;
+      const el = h('label', { class: 'colore' + (input.checked ? ' scelto' : '') },
+        input, h('span', { class: 'campione', style: `background:${c.meta}` }), h('span', {}, c.nome));
+      input.addEventListener('change', () => {
+        colore = applicaColore(c.id);
+        memoria.scrivi('colore', colore);
+        for (const e of etichette) e.classList.toggle('scelto', e === el);
+      });
+      etichette.push(el);
+      box.append(el);
+    }
+  }
+
   function nuovoId() {
     if (crypto.randomUUID) return crypto.randomUUID();
     return Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -107,23 +143,110 @@
   // ---------- Stato ----------
   let pacchetto = null; // { versione, modulo, modelli }
   let campi = null;     // Map id -> { campo, sezione }
-  let incarico = null;  // { id, creato, modificato, valori, firme, pdf }
+  let incarico = null;  // { id, creato, modificato, valori, firme, timbri, prezziAuto, pdf }
   let sporco = false;
   let timer = null;
   const viste = [];     // { voce, el, input, aiuto } per aggiornare visibilità e avvisi
   const vistaSezioni = [];
 
+  // Il duplicato tiene i dati del cliente ma non firme né timbri.
   function nuovoIncarico(base) {
     const valori = {};
+    const prezziAuto = {};
     if (base) {
       for (const [k, v] of Object.entries(base.valori || {})) {
         const voce = campi.get(k);
         if (voce && !voce.campo.nonDuplicare && !voce.campo.oggi) valori[k] = v;
       }
+      for (const k of Object.keys(base.prezziAuto || {})) if (k in valori) prezziAuto[k] = true;
     }
     for (const [id, { campo }] of campi) if (campo.oggi) valori[id] = GeneraPdf.oggiIso();
     const ora = new Date().toISOString();
-    return { id: nuovoId(), creato: ora, modificato: ora, valori, firme: {} };
+    return { id: nuovoId(), creato: ora, modificato: ora, valori, firme: {}, timbri: {}, prezziAuto };
+  }
+
+  // ---------- Prezzi suggeriti (tariffa A2/A3 in base ai kW) ----------
+  // La tabella arriva cifrata in dati.bin (pacchetto.tariffe). Ogni campo "…Kw" che ha accanto un
+  // "…Importo" propone il prezzo di tariffa; incarico.prezziAuto segna gli importi messi dall'app,
+  // che seguono i kW finché non vengono scritti a mano.
+  function importoDiKw(id) {
+    if (!/Kw$/.test(id)) return null;
+    const imp = id.slice(0, -2) + 'Importo';
+    return campi.has(imp) ? imp : null;
+  }
+  function kwDiImporto(id) {
+    if (!/Importo$/.test(id)) return null;
+    const kw = id.slice(0, -7) + 'Kw';
+    return campi.has(kw) ? kw : null;
+  }
+
+  // "12,5", "12.5", "1.200" (migliaia), "20 kW" -> numero; altrimenti null.
+  function numeroKw(testo) {
+    let t = String(testo || '').replace(/kw/i, '').replace(/\s/g, '');
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+    else t = t.replace(',', '.');
+    if (!/^\d+(\.\d+)?$/.test(t)) return null;
+    const n = Number(t);
+    return n > 0 ? n : null;
+  }
+
+  function tariffa(kw) {
+    const fasce = pacchetto && pacchetto.tariffe && pacchetto.tariffe.fasce;
+    if (kw === null || !Array.isArray(fasce)) return null;
+    for (const f of fasce) {
+      const dentro = typeof f.sotto === 'number' ? kw < f.sotto
+        : typeof f.finoA === 'number' ? kw <= f.finoA : true;
+      if (dentro) return typeof f.prezzo === 'number' ? f.prezzo : null;
+    }
+    return null;
+  }
+
+  const euro = (n) => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const kwTesto = (n) => n.toLocaleString('it-IT', { maximumFractionDigits: 3 });
+
+  // Dopo una modifica dei kW: l'importo prende la tariffa se è vuoto o se era già quello di tariffa.
+  function applicaTariffa(idKw) {
+    const imp = importoDiKw(idKw);
+    if (!imp) return;
+    const v = incarico.valori;
+    const auto = incarico.prezziAuto;
+    if (!auto[imp] && String(v[imp] || '').trim()) return;
+    const t = tariffa(numeroKw(v[idKw]));
+    if (t === null) {
+      if (auto[imp]) v[imp] = '';
+      delete auto[imp];
+    } else {
+      v[imp] = euro(t);
+      auto[imp] = true;
+    }
+    const input = $('c-' + imp);
+    if (input) input.value = v[imp] || '';
+  }
+
+  function aggiornaSuggerimento(vista) {
+    const imp = vista.voce.campo.id;
+    const kw = numeroKw(incarico.valori[vista.tariffa.idKw]);
+    const t = tariffa(kw);
+    let testo = '';
+    let usa = false;
+    if (t !== null) {
+      if (incarico.prezziAuto[imp]) {
+        testo = `Prezzo di tariffa per ${kwTesto(kw)} kW: puoi modificarlo.`;
+      } else if (GeneraPdf.importo(incarico.valori[imp] || '') !== euro(t)) {
+        testo = `Tariffa per ${kwTesto(kw)} kW: ${euro(t)} €`;
+        usa = true;
+      }
+    }
+    vista.tariffa.el.hidden = !testo;
+    vista.tariffa.testo.textContent = testo;
+    vista.tariffa.usa.hidden = !usa;
+    vista.tariffa.usa.onclick = () => {
+      incarico.valori[imp] = euro(t);
+      incarico.prezziAuto[imp] = true;
+      if (vista.input) vista.input.value = incarico.valori[imp];
+      salva();
+      aggiorna();
+    };
   }
 
   function salva() {
@@ -192,16 +315,34 @@
     }
     if (c.tipo === 'firma') {
       const el = h('div', { class: 'firma', id: 'c-' + c.id }, h('span', {}, c.etichetta));
+      // carica: firma anche da immagine (ITEC); timbro: foto del timbro sotto la firma (cliente)
       Firma.crea(el, incarico.firme[c.id], (url) => {
         if (url) incarico.firme[c.id] = url;
         else delete incarico.firme[c.id];
         salva();
+      }, {
+        carica: !!c.carica,
+        timbro: c.timbro ? {
+          valore: incarico.timbri[c.id],
+          onCambia: (url) => {
+            if (url) incarico.timbri[c.id] = url;
+            else delete incarico.timbri[c.id];
+            salva();
+          },
+        } : null,
       });
       return { el };
     }
     const input = h('input', attributiInput(c));
     input.value = v[c.id] || '';
-    input.addEventListener('input', () => { v[c.id] = input.value; salva(); aggiorna(); });
+    const idKw = kwDiImporto(c.id);
+    input.addEventListener('input', () => {
+      v[c.id] = input.value;
+      if (importoDiKw(c.id)) applicaTariffa(c.id);
+      if (idKw) delete incarico.prezziAuto[c.id]; // scritto a mano: non lo tocca più
+      salva();
+      aggiorna();
+    });
     input.addEventListener('change', () => {
       if (c.input === 'maiuscolo' || c.formato) {
         input.value = input.value.toUpperCase().trim();
@@ -213,7 +354,12 @@
     const aiuto = h('span', { class: 'aiuto', hidden: true });
     const el = h('label', { class: 'campo' + (c.dipendeDa ? ' dipendente' : '') },
       h('span', {}, etichettaBreve(c)), input, aiuto);
-    return { el, input, aiuto };
+    if (!idKw) return { el, input, aiuto };
+    const testo = h('span');
+    const usa = h('button', { type: 'button', class: 'piccolo' }, 'Usa tariffa');
+    const tariffaEl = h('span', { class: 'suggerimento', hidden: true }, testo, usa);
+    el.append(tariffaEl);
+    return { el, input, aiuto, tariffa: { idKw, el: tariffaEl, testo, usa } };
   }
 
   function costruisciForm() {
@@ -290,6 +436,7 @@
     const avvisi = calcolaAvvisi();
     const perCampo = new Map(avvisi.map((a) => [a.id, a.testo]));
     for (const vista of viste) {
+      if (vista.tariffa) aggiornaSuggerimento(vista);
       if (!vista.aiuto) continue;
       const t = perCampo.get(vista.voce.campo.id);
       vista.aiuto.hidden = !t;
@@ -319,6 +466,8 @@
     incarico = inc;
     incarico.valori = incarico.valori || {};
     incarico.firme = incarico.firme || {};
+    incarico.timbri = incarico.timbri || {};
+    incarico.prezziAuto = incarico.prezziAuto || {};
     sporco = false;
     memoria.scrivi('incaricoCorrente', incarico.id);
     costruisciForm();
@@ -441,7 +590,7 @@
     await salvaSubito();
     return GeneraPdf.genera({
       modulo: pacchetto.modulo, modelli: pacchetto.modelli,
-      valori: incarico.valori, firme: incarico.firme, debug: DEBUG,
+      valori: incarico.valori, firme: incarico.firme, timbri: incarico.timbri, debug: DEBUG,
     });
   }
 
@@ -704,19 +853,24 @@
   // ---------- Prove in locale ----------
   if (LOCALE) {
     window.__prova = {
-      imposta(valori, firme) {
+      imposta(valori, firme, timbri) {
         incarico.valori = { ...valori };
         incarico.firme = { ...(firme || {}) };
+        incarico.timbri = { ...(timbri || {}) };
+        incarico.prezziAuto = {};
         salva();
         costruisciForm();
       },
       genera: generaPdf,
       stato: () => incarico,
+      tariffa: (testo) => tariffa(numeroKw(testo)),
+      salvaSubito,
     };
   }
 
   // ---------- Avvio ----------
   async function avvio() {
+    costruisciColori();
     registraSW();
     aggiornaInstallazione();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
