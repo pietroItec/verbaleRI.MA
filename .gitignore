@@ -1,0 +1,15 @@
+# Il modulo in chiaro non va MAI online: solo dati.bin (cifrato) è pubblicato.
+*.pdf
+*.xls
+*.xlsx
+*.xlsm
+privato/
+dati-prova.bin
+*.bin
+!dati.bin
+
+# Sviluppo
+.venv/
+__pycache__/
+.claude/
+*.png.tmp

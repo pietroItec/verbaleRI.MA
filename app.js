@@ -1,0 +1,611 @@
+'use strict';
+// Interfaccia: sblocco del modulo, form costruito dallo schema decifrato, salvataggio sul
+// telefono (IndexedDB), archivio, avvisi e generazione/condivisione del PDF.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const parametri = new URLSearchParams(location.search);
+  const LOCALE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const DEBUG = parametri.get('debug') === '1';
+
+  // ---------- Utilità ----------
+  function h(tag, attr = {}, ...figli) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attr)) {
+      if (v === false || v === null || v === undefined) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const f of figli) if (f !== null && f !== undefined && f !== false) el.append(f);
+    return el;
+  }
+
+  const memoria = {
+    leggi(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    scrivi(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* non indispensabile */ } },
+  };
+
+  function nuovoId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    return Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+
+  function dataOra(iso) {
+    try {
+      return new Date(iso).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return iso; }
+  }
+
+  function fileDati() {
+    const p = parametri.get('dati');
+    return LOCALE && p && /^[\w.-]+\.bin$/.test(p) ? p : 'dati.bin';
+  }
+
+  // ---------- IndexedDB ----------
+  const DB = (() => {
+    let db = null;
+    function apri() {
+      if (db) return Promise.resolve(db);
+      return new Promise((ok, ko) => {
+        const r = indexedDB.open('incarico-dpr462', 1);
+        r.onupgradeneeded = () => {
+          r.result.createObjectStore('modulo');
+          r.result.createObjectStore('incarichi', { keyPath: 'id' });
+        };
+        r.onsuccess = () => { db = r.result; ok(db); };
+        r.onerror = () => ko(r.error);
+      });
+    }
+    async function op(store, modo, f) {
+      const d = await apri();
+      return new Promise((ok, ko) => {
+        const tx = d.transaction(store, modo);
+        const req = f(tx.objectStore(store));
+        tx.oncomplete = () => ok(req ? req.result : undefined);
+        tx.onerror = () => ko(tx.error);
+        tx.onabort = () => ko(tx.error);
+      });
+    }
+    return {
+      leggi: (s, k) => op(s, 'readonly', (o) => o.get(k)),
+      scrivi: (s, v, k) => op(s, 'readwrite', (o) => (k === undefined ? o.put(v) : o.put(v, k))),
+      cancella: (s, k) => op(s, 'readwrite', (o) => o.delete(k)),
+      tutti: (s) => op(s, 'readonly', (o) => o.getAll()),
+    };
+  })();
+
+  // ---------- Controlli formali (CF e P.IVA) ----------
+  const DISPARI = {
+    0: 1, 1: 0, 2: 5, 3: 7, 4: 9, 5: 13, 6: 15, 7: 17, 8: 19, 9: 21,
+    A: 1, B: 0, C: 5, D: 7, E: 9, F: 13, G: 15, H: 17, I: 19, J: 21, K: 2, L: 4, M: 18,
+    N: 20, O: 11, P: 3, Q: 6, R: 8, S: 12, T: 14, U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23,
+  };
+  function pivaValida(v) {
+    const s = v.replace(/\s/g, '').replace(/^IT/i, '');
+    if (!/^\d{11}$/.test(s)) return false;
+    let somma = 0;
+    for (let i = 0; i < 10; i++) {
+      let d = Number(s[i]);
+      if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+      somma += d;
+    }
+    return (10 - (somma % 10)) % 10 === Number(s[10]);
+  }
+  function cfValido(v) {
+    const s = v.replace(/\s/g, '').toUpperCase();
+    if (/^\d{11}$/.test(s)) return pivaValida(s); // CF numerico delle società
+    if (!/^[A-Z0-9]{16}$/.test(s)) return false;
+    let somma = 0;
+    for (let i = 0; i < 15; i++) {
+      const c = s[i];
+      if (i % 2 === 0) somma += DISPARI[c];
+      else somma += /\d/.test(c) ? Number(c) : c.charCodeAt(0) - 65;
+    }
+    return String.fromCharCode(65 + (somma % 26)) === s[15];
+  }
+
+  // ---------- Stato ----------
+  let pacchetto = null; // { versione, modulo, modelli }
+  let campi = null;     // Map id -> { campo, sezione }
+  let incarico = null;  // { id, creato, modificato, valori, firme, pdf }
+  let sporco = false;
+  let timer = null;
+  const viste = [];     // { voce, el, input, aiuto } per aggiornare visibilità e avvisi
+  const vistaSezioni = [];
+
+  function nuovoIncarico(base) {
+    const valori = {};
+    if (base) {
+      for (const [k, v] of Object.entries(base.valori || {})) {
+        const voce = campi.get(k);
+        if (voce && !voce.campo.nonDuplicare && !voce.campo.oggi) valori[k] = v;
+      }
+    }
+    for (const [id, { campo }] of campi) if (campo.oggi) valori[id] = GeneraPdf.oggiIso();
+    const ora = new Date().toISOString();
+    return { id: nuovoId(), creato: ora, modificato: ora, valori, firme: {} };
+  }
+
+  function salva() {
+    sporco = true;
+    incarico.modificato = new Date().toISOString();
+    clearTimeout(timer);
+    timer = setTimeout(salvaSubito, 300);
+  }
+  async function salvaSubito() {
+    clearTimeout(timer);
+    if (!sporco || !incarico) return;
+    sporco = false;
+    try {
+      await DB.scrivi('incarichi', incarico);
+      memoria.scrivi('incaricoCorrente', incarico.id);
+    } catch (e) {
+      sporco = true;
+      console.error(e);
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') salvaSubito(); });
+  window.addEventListener('pagehide', salvaSubito);
+
+  // ---------- Form ----------
+  function etichettaBreve(c) {
+    if (!c.dipendeDa) return c.etichetta;
+    const parti = c.etichetta.split(' – ');
+    return parti.length > 1 ? parti.slice(1).join(' – ') : c.etichetta;
+  }
+
+  function attributiInput(c) {
+    const a = { id: 'c-' + c.id, name: c.id, enterkeyhint: 'next' };
+    if (c.tipo === 'data') return { ...a, type: 'date' };
+    a.type = 'text';
+    if (c.input === 'tel') Object.assign(a, { type: 'tel', autocomplete: 'tel', inputmode: 'tel' });
+    if (c.input === 'email') Object.assign(a, { type: 'email', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+    if (c.input === 'numero' || c.input === 'importo') Object.assign(a, { inputmode: 'decimal' });
+    if (c.input === 'maiuscolo') Object.assign(a, { autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false' });
+    if (c.formato) Object.assign(a, { autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false' });
+    return a;
+  }
+
+  function creaCampo(voce) {
+    const c = voce.campo;
+    const v = incarico.valori;
+    if (c.tipo === 'casella') {
+      const input = h('input', { type: 'checkbox', id: 'c-' + c.id });
+      input.checked = !!v[c.id];
+      input.addEventListener('change', () => {
+        v[c.id] = input.checked;
+        if (input.checked && c.gruppo) {
+          for (const [id, altra] of campi) {
+            if (id !== c.id && altra.campo.gruppo === c.gruppo && v[id]) {
+              v[id] = false;
+              const el = $('c-' + id);
+              if (el) el.checked = false;
+            }
+          }
+        }
+        salva();
+        aggiorna();
+      });
+      const el = h('label', { class: 'casella' + (c.gruppo ? ' esclusiva' : '') + (c.dipendeDa ? ' dipendente' : '') },
+        input, h('span', {}, etichettaBreve(c)));
+      return { el, input };
+    }
+    if (c.tipo === 'firma') {
+      const el = h('div', { class: 'firma', id: 'c-' + c.id }, h('span', {}, c.etichetta));
+      Firma.crea(el, incarico.firme[c.id], (url) => {
+        if (url) incarico.firme[c.id] = url;
+        else delete incarico.firme[c.id];
+        salva();
+      });
+      return { el };
+    }
+    const input = h('input', attributiInput(c));
+    input.value = v[c.id] || '';
+    input.addEventListener('input', () => { v[c.id] = input.value; salva(); aggiorna(); });
+    input.addEventListener('change', () => {
+      if (c.input === 'maiuscolo' || c.formato) {
+        input.value = input.value.toUpperCase().trim();
+        v[c.id] = input.value;
+        salva();
+        aggiorna();
+      }
+    });
+    const aiuto = h('span', { class: 'aiuto', hidden: true });
+    const el = h('label', { class: 'campo' + (c.dipendeDa ? ' dipendente' : '') },
+      h('span', {}, etichettaBreve(c)), input, aiuto);
+    return { el, input, aiuto };
+  }
+
+  function costruisciForm() {
+    const form = $('form');
+    form.textContent = '';
+    viste.length = 0;
+    vistaSezioni.length = 0;
+    for (const sez of pacchetto.modulo.sezioni) {
+      const el = h('section', { class: 'scheda' }, h('h2', {}, sez.titolo));
+      if (sez.nota) el.append(h('p', { class: 'nota' }, sez.nota));
+      let riga = null;
+      for (const c of sez.campi) {
+        const voce = campi.get(c.id);
+        const vista = { voce, ...creaCampo(voce) };
+        viste.push(vista);
+        // dettaglio e importo della stessa voce affiancati
+        const affiancabile = c.dipendeDa && (c.tipo === 'testo' || c.tipo === 'data');
+        if (affiancabile && riga && riga.dataset.da === c.dipendeDa) {
+          riga.append(vista.el);
+        } else if (affiancabile) {
+          riga = h('div', { class: 'riga' });
+          riga.dataset.da = c.dipendeDa;
+          riga.append(vista.el);
+          el.append(riga);
+        } else {
+          riga = null;
+          el.append(vista.el);
+        }
+      }
+      vistaSezioni.push({ sez, el });
+      form.append(el);
+    }
+    aggiorna();
+  }
+
+  function calcolaAvvisi() {
+    const v = incarico.valori;
+    const out = [];
+    for (const [id, voce] of campi) {
+      const c = voce.campo;
+      if ((c.tipo !== 'testo' && c.tipo !== 'data') || !GeneraPdf.visibile(voce, v)) continue;
+      const valore = String(v[id] || '').trim() || (c.valoreDa ? String(v[c.valoreDa] || '').trim() : '');
+      if (!valore) {
+        if (c.obbligatorio || (c.obbligatorioSe && v[c.obbligatorioSe])) {
+          out.push({ id, testo: c.avviso || `${c.etichetta}: da compilare.` });
+        }
+        continue;
+      }
+      if (c.formato === 'cf' && !cfValido(valore)) {
+        out.push({ id, testo: `${c.etichetta} (${voce.sezione.titolo}): non sembra valido, controlla i caratteri.` });
+      }
+      if (c.formato === 'piva' && !pivaValida(valore)) {
+        out.push({ id, testo: `${c.etichetta} (${voce.sezione.titolo}): servono 11 cifre con la cifra di controllo giusta.` });
+      }
+    }
+    return out;
+  }
+
+  function aggiorna() {
+    const v = incarico.valori;
+    for (const { sez, el } of vistaSezioni) el.hidden = !!sez.visibileSe && !v[sez.visibileSe];
+    for (const vista of viste) {
+      const c = vista.voce.campo;
+      vista.el.hidden = (!!c.dipendeDa && !v[c.dipendeDa]) || (!!c.visibileSe && !v[c.visibileSe]);
+      if (c.valoreDa && vista.input) {
+        const sorgente = String(v[c.valoreDa] || '').trim();
+        vista.input.placeholder = sorgente ? `Uguale a: ${sorgente}` : '';
+      }
+    }
+    for (const r of document.querySelectorAll('.riga')) {
+      r.hidden = [...r.children].every((x) => x.hidden);
+    }
+
+    const avvisi = calcolaAvvisi();
+    const perCampo = new Map(avvisi.map((a) => [a.id, a.testo]));
+    for (const vista of viste) {
+      if (!vista.aiuto) continue;
+      const t = perCampo.get(vista.voce.campo.id);
+      vista.aiuto.hidden = !t;
+      vista.aiuto.textContent = t || '';
+      vista.el.classList.toggle('da-controllare', !!t);
+    }
+    const box = $('avvisi');
+    box.hidden = avvisi.length === 0;
+    $('avvisi-titolo').textContent = avvisi.length === 1 ? '1 cosa da controllare' : `${avvisi.length} cose da controllare`;
+    const ul = $('avvisi-elenco');
+    ul.textContent = '';
+    for (const a of avvisi) {
+      ul.append(h('li', {
+        onclick: () => {
+          const input = $('c-' + a.id);
+          if (input) { input.scrollIntoView({ block: 'center', behavior: 'smooth' }); input.focus({ preventScroll: true }); }
+        },
+      }, a.testo));
+    }
+
+    const rs = String(v.ragioneSociale || '').trim();
+    $('titolo-incarico').textContent = (rs || 'Nuovo incarico') + (v.data ? ' · ' + GeneraPdf.dataItaliana(v.data) : '');
+  }
+
+  // ---------- Apertura incarichi ----------
+  function apriIncarico(inc) {
+    incarico = inc;
+    incarico.valori = incarico.valori || {};
+    incarico.firme = incarico.firme || {};
+    sporco = false;
+    memoria.scrivi('incaricoCorrente', incarico.id);
+    costruisciForm();
+    window.scrollTo(0, 0);
+  }
+
+  $('nuovo').addEventListener('click', async () => {
+    await salvaSubito();
+    apriIncarico(nuovoIncarico());
+  });
+
+  // ---------- Archivio ----------
+  async function mostraArchivio() {
+    await salvaSubito();
+    const ul = $('archivio-elenco');
+    ul.textContent = '';
+    const tutti = (await DB.tutti('incarichi')).sort((a, b) => String(b.modificato).localeCompare(String(a.modificato)));
+    if (!tutti.length) ul.append(h('li', { class: 'vuoto' }, 'Nessun incarico salvato.'));
+    for (const inc of tutti) {
+      const v = inc.valori || {};
+      const nome = String(v.ragioneSociale || '').trim() || '(senza ragione sociale)';
+      const dettagli = [
+        v.data ? 'Data ' + GeneraPdf.dataItaliana(v.data) : null,
+        'modificato ' + dataOra(inc.modificato),
+        inc.pdf ? 'PDF generato' : null,
+      ].filter(Boolean).join(' · ');
+      ul.append(h('li', { class: incarico && inc.id === incarico.id ? 'corrente' : '' },
+        h('div', { class: 'nome' }, nome),
+        h('div', { class: 'dettagli' }, dettagli),
+        h('div', { class: 'pulsanti' },
+          h('button', { type: 'button', onclick: () => { apriIncarico(inc); $('archivio').close(); } }, 'Apri'),
+          h('button', {
+            type: 'button',
+            onclick: async () => {
+              const copia = nuovoIncarico(inc);
+              apriIncarico(copia);
+              sporco = true;
+              await salvaSubito();
+              $('archivio').close();
+            },
+          }, 'Duplica'),
+          h('button', {
+            type: 'button', class: 'pericolo',
+            onclick: async () => {
+              if (!confirm(`Eliminare l'incarico "${nome}"? Non si può annullare.`)) return;
+              await DB.cancella('incarichi', inc.id);
+              if (incarico && inc.id === incarico.id) apriIncarico(nuovoIncarico());
+              mostraArchivio();
+            },
+          }, 'Elimina'))));
+    }
+    $('info-modulo').textContent = `Versione del modulo: ${pacchetto.versione}.`;
+  }
+  $('apri-archivio').addEventListener('click', async () => {
+    await mostraArchivio();
+    $('archivio').showModal();
+  });
+  $('chiudi-archivio').addEventListener('click', () => $('archivio').close());
+
+  function offriFile(blob, nome) {
+    const file = new File([blob], nome, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      return navigator.share({ files: [file], title: nome }).catch((e) => {
+        if (e.name !== 'AbortError') scarica(blob, nome);
+      });
+    }
+    scarica(blob, nome);
+    return Promise.resolve();
+  }
+  function scarica(blob, nome) {
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: nome });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  $('esporta').addEventListener('click', async () => {
+    await salvaSubito();
+    const tutti = await DB.tutti('incarichi');
+    const dati = { tipo: 'incarichi-dpr462', esportato: new Date().toISOString(), incarichi: tutti };
+    const blob = new Blob([JSON.stringify(dati)], { type: 'application/json' });
+    offriFile(blob, `copia-incarichi-${GeneraPdf.oggiIso()}.json`);
+  });
+
+  $('importa').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dati = JSON.parse(await file.text());
+      if (dati.tipo !== 'incarichi-dpr462' || !Array.isArray(dati.incarichi)) throw new Error('non è una copia degli incarichi');
+      let n = 0;
+      for (const inc of dati.incarichi) {
+        if (!inc || !inc.id || typeof inc.valori !== 'object') continue;
+        const esistente = await DB.leggi('incarichi', inc.id);
+        if (!esistente || String(inc.modificato) > String(esistente.modificato)) {
+          await DB.scrivi('incarichi', inc);
+          n++;
+        }
+      }
+      alert(`Importati ${n} incarichi.`);
+      mostraArchivio();
+    } catch (err) {
+      alert('Importazione non riuscita: ' + err.message);
+    }
+  });
+
+  $('dimentica').addEventListener('click', async () => {
+    if (!confirm('Togliere il modulo da questo telefono? Per riaverlo servirà di nuovo la password. Gli incarichi salvati restano.')) return;
+    await salvaSubito();
+    await DB.cancella('modulo', 'corrente');
+    location.reload();
+  });
+
+  // ---------- Generazione PDF ----------
+  let urlPdf = null;
+  async function generaPdf() {
+    await salvaSubito();
+    return GeneraPdf.genera({
+      modulo: pacchetto.modulo, modelli: pacchetto.modelli,
+      valori: incarico.valori, firme: incarico.firme, debug: DEBUG,
+    });
+  }
+
+  $('genera').addEventListener('click', async () => {
+    const btn = $('genera');
+    btn.disabled = true;
+    btn.textContent = 'Preparo il PDF…';
+    try {
+      const bytes = await generaPdf();
+      const nome = GeneraPdf.nomeFile(pacchetto.modulo, incarico.valori);
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      if (urlPdf) URL.revokeObjectURL(urlPdf);
+      urlPdf = URL.createObjectURL(blob);
+      $('risultato-nome').textContent = nome;
+      $('apri-pdf').href = urlPdf;
+      $('scarica-pdf').href = urlPdf;
+      $('scarica-pdf').download = nome;
+      const file = new File([blob], nome, { type: 'application/pdf' });
+      const puoCondividere = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+      $('condividi').hidden = !puoCondividere;
+      $('condividi').onclick = () => navigator.share({ files: [file], title: nome }).catch((e) => {
+        if (e.name !== 'AbortError') alert('Condivisione non riuscita: ' + e.message);
+      });
+      incarico.pdf = new Date().toISOString();
+      salva();
+      $('risultato').showModal();
+    } catch (e) {
+      console.error(e);
+      alert('Non sono riuscito a generare il PDF: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Genera PDF';
+    }
+  });
+  $('chiudi-risultato').addEventListener('click', () => $('risultato').close());
+
+  // ---------- Sblocco del modulo ----------
+  async function scaricaDati() {
+    let r;
+    try {
+      r = await fetch(fileDati(), { cache: 'no-cache' });
+    } catch (e) {
+      throw new Error('rete');
+    }
+    if (!r.ok) throw new Error('rete');
+    return r.arrayBuffer();
+  }
+
+  function mostraSblocco(aggiornamento) {
+    $('app').hidden = true;
+    $('sblocco').hidden = false;
+    $('sblocco-annulla').hidden = !aggiornamento;
+    $('sblocco-testo').textContent = aggiornamento
+      ? 'È arrivata una nuova versione del modulo: inserisci la password per scaricarla. Fino ad allora resta in uso quella di prima.'
+      : "Inserisci la password del modulo. Serve solo la prima volta su questo telefono, poi l'app funziona anche senza rete.";
+    $('password').value = '';
+    $('password').focus();
+  }
+  $('sblocco-annulla').addEventListener('click', () => {
+    $('sblocco').hidden = true;
+    $('app').hidden = false;
+  });
+  $('sblocco-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('sblocco-errore');
+    const btn = $('sblocca');
+    err.hidden = true;
+    btn.disabled = true;
+    btn.textContent = 'Controllo…';
+    try {
+      const buf = await scaricaDati();
+      const p = await Cifratura.decifra(buf, $('password').value);
+      await DB.scrivi('modulo', p, 'corrente');
+      $('password').value = '';
+      $('avviso-modulo').hidden = true;
+      await apriApp(p);
+    } catch (ex) {
+      err.textContent = ex.message === 'password' ? 'Password errata.'
+        : ex.message === 'rete' ? 'Non riesco a scaricare il modulo: la prima volta serve la connessione.'
+          : ex.message === 'formato' ? 'Il file del modulo non è valido.'
+            : 'Errore: ' + ex.message;
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sblocca';
+    }
+  });
+
+  async function controllaNuovoModulo() {
+    if (navigator.onLine === false) return;
+    try {
+      const t = Cifratura.leggiIntestazione(await scaricaDati());
+      $('avviso-modulo').hidden = t.versione === pacchetto.versione;
+    } catch (e) { /* offline o file assente: si usa quello salvato */ }
+  }
+  $('aggiorna-modulo').addEventListener('click', async () => {
+    await salvaSubito();
+    mostraSblocco(true);
+  });
+
+  async function apriApp(p) {
+    pacchetto = p;
+    campi = GeneraPdf.indice(p.modulo);
+    $('sblocco').hidden = true;
+    $('app').hidden = false;
+    const id = memoria.leggi('incaricoCorrente');
+    let inc = null;
+    if (id) { try { inc = await DB.leggi('incarichi', id); } catch (e) { inc = null; } }
+    apriIncarico(inc || nuovoIncarico());
+  }
+
+  // ---------- Service worker ----------
+  function registraSW() {
+    if (!('serviceWorker' in navigator)) return;
+    let ricarica = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (ricarica) location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      const mostra = () => { $('avviso-app').hidden = false; };
+      if (reg.waiting && navigator.serviceWorker.controller) mostra();
+      reg.addEventListener('updatefound', () => {
+        const nuovo = reg.installing;
+        if (!nuovo) return;
+        nuovo.addEventListener('statechange', () => {
+          if (nuovo.state === 'installed' && navigator.serviceWorker.controller) mostra();
+        });
+      });
+      $('aggiorna-app').addEventListener('click', async () => {
+        await salvaSubito();
+        ricarica = true;
+        if (reg.waiting) reg.waiting.postMessage('salta');
+        else location.reload();
+      });
+      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    }).catch((e) => console.warn('service worker non registrato', e));
+  }
+
+  // ---------- Prove in locale ----------
+  if (LOCALE) {
+    window.__prova = {
+      imposta(valori, firme) {
+        incarico.valori = { ...valori };
+        incarico.firme = { ...(firme || {}) };
+        salva();
+        costruisciForm();
+      },
+      genera: generaPdf,
+      stato: () => incarico,
+    };
+  }
+
+  // ---------- Avvio ----------
+  async function avvio() {
+    registraSW();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    let salvato = null;
+    try { salvato = await DB.leggi('modulo', 'corrente'); } catch (e) { salvato = null; }
+    if (salvato) {
+      await apriApp(salvato);
+      controllaNuovoModulo();
+    } else {
+      mostraSblocco(false);
+    }
+  }
+  avvio();
+})();

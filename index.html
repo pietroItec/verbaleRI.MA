@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Incarico DPR 462</title>
+  <meta name="theme-color" content="#1d3c78">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Incarico 462">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone/icona-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icone/apple-touch-icon.png">
+  <link rel="stylesheet" href="stile.css">
+</head>
+<body>
+  <div id="avviso-app" class="banner" hidden>
+    <span>È disponibile una nuova versione dell'app.</span>
+    <button type="button" id="aggiorna-app">Aggiorna l'app</button>
+  </div>
+
+  <!-- Sblocco: l'unica cosa visibile senza password -->
+  <main id="sblocco" class="sblocco" hidden>
+    <img src="icone/icona-192.png" alt="" width="72" height="72">
+    <h1>Incarico DPR 462</h1>
+    <p id="sblocco-testo">Inserisci la password del modulo. Serve solo la prima volta su questo telefono, poi l'app funziona anche senza rete.</p>
+    <form id="sblocco-form" autocomplete="off">
+      <label class="campo">
+        <span>Password</span>
+        <input type="password" id="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="primario" id="sblocca">Sblocca</button>
+      <button type="button" id="sblocco-annulla" hidden>Annulla</button>
+      <p id="sblocco-errore" class="errore" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <!-- App -->
+  <div id="app" hidden>
+    <header class="barra">
+      <div class="titolo">
+        <strong>Incarico DPR 462</strong>
+        <span id="titolo-incarico"></span>
+      </div>
+      <button type="button" id="apri-archivio">Archivio</button>
+      <button type="button" id="nuovo" class="primario">Nuovo</button>
+    </header>
+
+    <div id="avviso-modulo" class="banner" hidden>
+      <span>È disponibile una nuova versione del modulo.</span>
+      <button type="button" id="aggiorna-modulo">Aggiorna</button>
+    </div>
+
+    <main id="form" class="form"></main>
+
+    <footer class="piede">
+      <details id="avvisi" hidden>
+        <summary id="avvisi-titolo"></summary>
+        <ul id="avvisi-elenco"></ul>
+      </details>
+      <button type="button" id="genera" class="primario grande">Genera PDF</button>
+    </footer>
+  </div>
+
+  <!-- Archivio -->
+  <dialog id="archivio" class="pannello">
+    <header class="barra">
+      <div class="titolo"><strong>Archivio</strong><span>salvato solo su questo telefono</span></div>
+      <button type="button" id="chiudi-archivio">Chiudi</button>
+    </header>
+    <ul id="archivio-elenco" class="elenco"></ul>
+    <section class="strumenti">
+      <h2>Copia di sicurezza</h2>
+      <p>Gli incarichi restano solo su questo telefono. Esporta ogni tanto una copia (con le firme).</p>
+      <div class="pulsanti">
+        <button type="button" id="esporta">Esporta copia</button>
+        <label class="pulsante">Importa copia<input type="file" id="importa" accept="application/json,.json" hidden></label>
+      </div>
+      <h2>Modulo</h2>
+      <p id="info-modulo"></p>
+      <button type="button" id="dimentica" class="pericolo">Dimentica il modulo su questo telefono</button>
+    </section>
+  </dialog>
+
+  <!-- Risultato -->
+  <dialog id="risultato" class="pannello piccolo">
+    <h2>PDF pronto</h2>
+    <p id="risultato-nome" class="nome-file"></p>
+    <div class="pulsanti colonna">
+      <button type="button" id="condividi" class="primario grande">Condividi…</button>
+      <a id="apri-pdf" class="pulsante" target="_blank" rel="noopener">Apri</a>
+      <a id="scarica-pdf" class="pulsante">Scarica</a>
+      <button type="button" id="chiudi-risultato">Chiudi</button>
+    </div>
+  </dialog>
+
+  <script src="vendor/pdf-lib.min.js"></script>
+  <script src="cifratura.js"></script>
+  <script src="firma.js"></script>
+  <script src="genera-pdf.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

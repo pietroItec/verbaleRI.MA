@@ -1,0 +1,6 @@
+# Solo per gli strumenti di sviluppo (non servono all'app):
+#   python -m venv .venv
+#   .venv\Scripts\python -m pip install -r strumenti\requirements.txt
+pymupdf
+cryptography
+xlrd
