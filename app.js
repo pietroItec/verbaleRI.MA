@@ -520,6 +520,7 @@
           }, 'Elimina'))));
     }
     $('info-modulo').textContent = `Versione del modulo: ${pacchetto.versione}.`;
+    $('info-app').textContent = `Versione dell'app: ${NOVITA[0].versione}, del ${GeneraPdf.dataItaliana(NOVITA[0].data)}.`;
   }
   $('apri-archivio').addEventListener('click', async () => {
     await mostraArchivio();
@@ -640,19 +641,15 @@
   }
 
   function mostraSblocco(aggiornamento) {
+    chiudiDialoghi();
     $('app').hidden = true;
     $('sblocco').hidden = false;
-    $('sblocco-annulla').hidden = !aggiornamento;
     $('sblocco-testo').textContent = aggiornamento
-      ? 'È arrivata una nuova versione del modulo: inserisci la password per scaricarla. Fino ad allora resta in uso quella di prima.'
+      ? "È uscita una nuova versione del modulo: per continuare inserisci la password. L'incarico aperto è già salvato."
       : "Inserisci la password del modulo. Serve solo la prima volta su questo telefono, poi l'app funziona anche senza rete.";
     $('password').value = '';
     $('password').focus();
   }
-  $('sblocco-annulla').addEventListener('click', () => {
-    $('sblocco').hidden = true;
-    $('app').hidden = false;
-  });
   $('sblocco-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('sblocco-errore');
@@ -665,8 +662,8 @@
       const p = await Cifratura.decifra(buf, $('password').value);
       await DB.scrivi('modulo', p, 'corrente');
       $('password').value = '';
-      $('avviso-modulo').hidden = true;
       await apriApp(p);
+      novitaDopoAggiornamento(true);
     } catch (ex) {
       err.textContent = ex.message === 'password' ? 'Password errata.'
         : ex.message === 'rete' ? 'Non riesco a scaricare il modulo: la prima volta serve la connessione.'
@@ -679,17 +676,83 @@
     }
   });
 
-  async function controllaNuovoModulo() {
-    if (navigator.onLine === false) return;
-    try {
-      const t = Cifratura.leggiIntestazione(await scaricaDati());
-      $('avviso-modulo').hidden = t.versione === pacchetto.versione;
-    } catch (e) { /* offline o file assente: si usa quello salvato */ }
+  // ---------- Aggiornamenti obbligatori ----------
+  // Se il telefono è in rete e trova una versione nuova dell'app o del modulo, l'app si blocca
+  // finché non si aggiorna (prima l'app, poi il modulo). Senza rete non può saperlo e si continua
+  // con quella che c'è. Si controlla all'apertura e quando l'app torna in primo piano dopo
+  // qualche minuto: su iPhone l'app installata quasi mai si riavvia davvero.
+  const RIENTRO = 10 * 60 * 1000;
+  let registrazione = null;
+
+  function chiudiDialoghi() {
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
   }
-  $('aggiorna-modulo').addEventListener('click', async () => {
+  const bloccata = () => !$('obbligo').hidden || !$('sblocco').hidden;
+
+  async function obbligaAggiornamentoApp() {
+    await salvaSubito();
+    chiudiDialoghi();
+    $('app').hidden = true;
+    $('sblocco').hidden = true;
+    $('obbligo').hidden = false;
+  }
+
+  // true se ha bloccato l'app per far scaricare il modulo nuovo
+  async function controllaNuovoModulo() {
+    if (navigator.onLine === false || !pacchetto) return false;
+    let t;
+    try {
+      t = Cifratura.leggiIntestazione(await scaricaDati());
+    } catch (e) {
+      return false; // offline o file assente: si usa quello salvato
+    }
+    if (t.versione === pacchetto.versione || !$('obbligo').hidden) return false;
     await salvaSubito();
     mostraSblocco(true);
+    return true;
+  }
+
+  let nascostaDa = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { nascostaDa = Date.now(); return; }
+    if (!nascostaDa || Date.now() - nascostaDa < RIENTRO) return;
+    nascostaDa = 0;
+    if (registrazione) registrazione.update().catch(() => {});
+    if ($('sblocco').hidden) controllaNuovoModulo();
   });
+
+  // ---------- Novità ----------
+  // Elenco in novita.js. Dopo un aggiornamento compare da solo con le voci non ancora viste.
+  function segnaNovitaViste() {
+    memoria.scrivi('novitaViste', String(NOVITA[0].versione));
+  }
+  function mostraNovita(soloNuove) {
+    const viste = Number(memoria.leggi('novitaViste')) || 0;
+    const lista = soloNuove ? NOVITA.filter((n) => n.versione > viste) : NOVITA;
+    if (!lista.length) return;
+    $('novita-titolo').textContent = soloNuove ? "Cosa c'è di nuovo" : "Novità dell'app";
+    const box = $('novita-elenco');
+    box.textContent = '';
+    for (const n of lista) {
+      box.append(h('section', {},
+        h('h3', {}, `Versione ${n.versione} · ${GeneraPdf.dataItaliana(n.data)}`),
+        h('ul', {}, ...n.voci.map((v) => h('li', {}, v)))));
+    }
+    $('novita').showModal();
+    box.scrollTop = 0;
+  }
+  // Prima installazione: niente elenco. Telefoni che avevano già l'app prima che esistessero le
+  // novità: si parte dalla versione 3, uscita senza note.
+  function novitaDopoAggiornamento(giaInUso) {
+    if (memoria.leggi('novitaViste') === null) {
+      if (!giaInUso) { segnaNovitaViste(); return; }
+      memoria.scrivi('novitaViste', '2');
+    }
+    if (!bloccata() && Number(memoria.leggi('novitaViste')) < NOVITA[0].versione) mostraNovita(true);
+  }
+  $('apri-novita').addEventListener('click', () => mostraNovita(false));
+  $('chiudi-novita').addEventListener('click', () => { segnaNovitaViste(); $('novita').close(); });
+  $('novita').addEventListener('cancel', segnaNovitaViste);
 
   async function apriApp(p) {
     pacchetto = p;
@@ -709,23 +772,27 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (ricarica) location.reload();
     });
+    // La registrazione controlla da sola se sul sito c'è una versione nuova; se sì la scarica e,
+    // pronta, l'app si blocca finché non si preme "Aggiorna ora".
     navigator.serviceWorker.register('sw.js').then((reg) => {
-      const mostra = () => { $('avviso-app').hidden = false; };
-      if (reg.waiting && navigator.serviceWorker.controller) mostra();
+      registrazione = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) obbligaAggiornamentoApp();
       reg.addEventListener('updatefound', () => {
         const nuovo = reg.installing;
         if (!nuovo) return;
         nuovo.addEventListener('statechange', () => {
-          if (nuovo.state === 'installed' && navigator.serviceWorker.controller) mostra();
+          if (nuovo.state === 'installed' && navigator.serviceWorker.controller) obbligaAggiornamentoApp();
         });
       });
       $('aggiorna-app').addEventListener('click', async () => {
+        const btn = $('aggiorna-app');
+        btn.disabled = true;
+        btn.textContent = 'Aggiorno…';
         await salvaSubito();
         ricarica = true;
         if (reg.waiting) reg.waiting.postMessage('salta');
         else location.reload();
       });
-      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
     }).catch((e) => console.warn('service worker non registrato', e));
   }
 
@@ -878,9 +945,10 @@
     try { salvato = await DB.leggi('modulo', 'corrente'); } catch (e) { salvato = null; }
     if (salvato) {
       await apriApp(salvato);
-      controllaNuovoModulo();
+      if (!(await controllaNuovoModulo())) novitaDopoAggiornamento(true);
     } else {
       mostraSblocco(false);
+      novitaDopoAggiornamento(false);
     }
   }
   avvio();

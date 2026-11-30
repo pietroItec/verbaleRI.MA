@@ -16,11 +16,6 @@
   <link rel="stylesheet" href="stile.css">
 </head>
 <body>
-  <div id="avviso-app" class="banner" hidden>
-    <span>È disponibile una nuova versione dell'app.</span>
-    <button type="button" id="aggiorna-app">Aggiorna l'app</button>
-  </div>
-
   <div id="avviso-installa" class="banner" hidden>
     <span>Installa l'app sul telefono: si apre dall'icona e funziona senza rete.</span>
     <button type="button" id="installa-ora" class="primario">Installa</button>
@@ -38,9 +33,16 @@
         <input type="password" id="password" autocomplete="current-password" required>
       </label>
       <button type="submit" class="primario" id="sblocca">Sblocca</button>
-      <button type="button" id="sblocco-annulla" hidden>Annulla</button>
       <p id="sblocco-errore" class="errore" role="alert" hidden></p>
     </form>
+  </main>
+
+  <!-- Aggiornamento obbligatorio dell'app: copre tutto finché non si aggiorna -->
+  <main id="obbligo" class="sblocco" hidden>
+    <img src="icone/icona-192.png" alt="" width="72" height="72">
+    <h1>Aggiornamento necessario</h1>
+    <p>È uscita una nuova versione dell'app. Per continuare va installata: ci vuole un attimo e l'incarico aperto è già salvato.</p>
+    <button type="button" id="aggiorna-app" class="primario grande">Aggiorna ora</button>
   </main>
 
   <!-- App -->
@@ -53,11 +55,6 @@
       <button type="button" id="apri-archivio">Archivio</button>
       <button type="button" id="nuovo" class="primario">Nuovo</button>
     </header>
-
-    <div id="avviso-modulo" class="banner" hidden>
-      <span>È disponibile una nuova versione del modulo.</span>
-      <button type="button" id="aggiorna-modulo">Aggiorna</button>
-    </div>
 
     <main id="form" class="form"></main>
 
@@ -78,6 +75,9 @@
     </header>
     <ul id="archivio-elenco" class="elenco"></ul>
     <section class="strumenti">
+      <h2>Novità</h2>
+      <p id="info-app"></p>
+      <button type="button" id="apri-novita">Cosa è cambiato</button>
       <div id="installa-sezione" hidden>
         <h2>App sul telefono</h2>
         <p>Installala per aprirla dall'icona, anche senza rete.</p>
@@ -119,6 +119,15 @@
     </div>
   </dialog>
 
+  <!-- Novità dell'app (novita.js) -->
+  <dialog id="novita" class="pannello piccolo">
+    <h2 id="novita-titolo">Novità dell'app</h2>
+    <div id="novita-elenco" class="novita"></div>
+    <div class="pulsanti colonna">
+      <button type="button" id="chiudi-novita" class="primario grande">Ho capito</button>
+    </div>
+  </dialog>
+
   <!-- Ritaglio della firma caricata o della foto del timbro -->
   <dialog id="ritaglio" class="pannello piccolo">
     <h2 id="ritaglio-titolo">Ritaglia</h2>
@@ -148,6 +157,7 @@
 
   <script src="vendor/pdf-lib.min.js"></script>
   <script src="cifratura.js"></script>
+  <script src="novita.js"></script>
   <script src="immagini.js"></script>
   <script src="firma.js"></script>
   <script src="genera-pdf.js"></script>

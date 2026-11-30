@@ -53,10 +53,16 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
 
 ## Aggiornamenti
 
-- **App:** quando è online, se c'è una versione nuova compare **Aggiorna l'app**.
-- **Modulo:** se viene pubblicato un `dati.bin` nuovo (nuova revisione o nuova password), compare
-  **È disponibile una nuova versione del modulo**: premi **Aggiorna** e scrivi la password. Finché
-  non lo fai resta in uso il modulo di prima.
+Sono **obbligatori**: l'app li cerca quando la apri (o ci torni dopo almeno 10 minuti) e, se il
+telefono è in rete e c'è una versione nuova, si blocca finché non si aggiorna. L'incarico aperto
+resta salvato e si riapre dopo. Senza rete si lavora come sempre con la versione che c'è.
+
+- **App:** compare **Aggiornamento necessario** → **Aggiorna ora**.
+- **Modulo:** se viene pubblicato un `dati.bin` nuovo (nuova revisione, nuove tariffe o nuova
+  password) compare la richiesta della password, senza «Annulla». Prima di pubblicarlo avvisa
+  tutti della password.
+- **Novità:** dopo un aggiornamento compare da sola la lista di cosa è cambiato; tutta la storia è
+  nell'Archivio → **Novità** → **Cosa è cambiato**.
 
 ## Per chi mantiene l'app (da PC Windows)
 
@@ -113,8 +119,16 @@ password. Gli importi già scritti a mano negli incarichi salvati non cambiano.
 
 ### Modifiche al codice dell'app
 
-Dopo ogni modifica a HTML, JS, CSS o icone aumenta `VERSIONE` in `sw.js`, altrimenti i telefoni
-continuano a usare la copia in cache.
+Dopo ogni modifica a HTML, JS, CSS o icone:
+
+1. aggiungi in cima a `novita.js` una voce con il numero successivo, scritta per chi usa l'app
+   (frasi semplici, cosa cambia per loro);
+2. porta `VERSIONE` in `sw.js` allo stesso numero (`incarico-v5`, `incarico-v6`…), altrimenti i
+   telefoni continuano a usare la copia in cache e non vedono l'aggiornamento.
+
+Se pubblichi solo un `dati.bin` nuovo non serve: la richiesta della password arriva da sola. Se
+vuoi spiegare cosa è cambiato nel modulo, aggiungi comunque una voce in `novita.js` e aumenta
+`VERSIONE`.
 
 Prova in locale (il pacchetto di prova `dati-prova.bin` è escluso da git):
 

@@ -1,15 +1,17 @@
 'use strict';
-// Cache dell'app per l'uso senza rete. Cambiare VERSIONE a ogni modifica dei file dell'app:
-// il telefono vede il nuovo service worker e mostra "Aggiorna l'app".
+// Cache dell'app per l'uso senza rete. Cambiare VERSIONE a ogni modifica dei file dell'app (stesso
+// numero dell'ultima voce di novita.js): il telefono scarica il nuovo service worker e l'app si
+// blocca su "Aggiornamento necessario" finché non si aggiorna.
 // Il modulo cifrato (dati.bin) invece va sempre prima in rete e poi in cache, quindi un modulo
 // nuovo arriva anche senza cambiare VERSIONE.
-const VERSIONE = 'incarico-v3';
+const VERSIONE = 'incarico-v4';
 const FILE = [
   './',
   'index.html',
   'stile.css',
   'app.js',
   'cifratura.js',
+  'novita.js',
   'immagini.js',
   'firma.js',
   'genera-pdf.js',
