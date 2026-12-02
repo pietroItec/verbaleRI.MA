@@ -4,6 +4,14 @@
 // ('incarico-v' + versione): dopo l'aggiornamento il telefono mostra da solo le voci nuove.
 const NOVITA = [
   {
+    versione: 6,
+    data: '2026-12-02',
+    voci: [
+      "Nel PDF, dopo l'incarico, c'è anche l'informativa privacy (MD.003) già compilata con il nome del rappresentante legale, la data e il timbro del cliente: un solo file da mandare. La firma del cliente resta solo sull'incarico.",
+      "Per avere l'informativa serve la nuova versione del modulo: l'app chiede una volta la password.",
+    ],
+  },
+  {
     versione: 5,
     data: '2026-11-30',
     voci: [

@@ -44,6 +44,10 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
 - **Colore dell'app**: nell'Archivio, blu, verde, bordeaux o grigio. Vale solo per quel telefono.
 - In basso, «cose da controllare» elenca PEC mancante, POD mancante con A3, CF o P.IVA sbagliati.
   Sono solo avvisi: il PDF si genera lo stesso.
+- **Informativa privacy (MD.003)**: è sempre nel PDF, come ultima pagina dopo l'incarico e gli
+  allegati, così al cliente si manda un file solo. Ha già il rappresentante legale dopo «Io sottoscritto»,
+  la data dell'incarico e il timbro del cliente (senza la firma col dito, che resta sull'incarico).
+  Se un dato manca, resta la riga di puntini da compilare a mano.
 - **Genera PDF** → **Condividi** (Mail, WhatsApp, Salva su File, Stampa) oppure **Apri** / **Scarica**.
 - **Archivio**: riapri, **duplica** (stesso cliente, data di oggi, senza firme né timbri) o elimina gli incarichi.
 - **Esporta copia** salva un file con tutti gli incarichi (firme comprese) da tenere al sicuro;
@@ -117,6 +121,18 @@ password. Gli importi già scritti a mano negli incarichi salvati non cambiano.
 4. `.venv\Scripts\python strumenti\anteprima-campi.py <cartella temporanea> --rev rev10`: disegna
    i campi sui PDF per controllarli a occhio (o apri l'app con `?debug=1`).
 5. `.venv\Scripts\python strumenti\crea-pacchetto.py --rev rev10`, poi commit e push.
+
+### Nuova revisione dell'informativa privacy (MD.003)
+
+L'informativa non viene dal foglio Excel: è il PDF stampato da Word, e le posizioni si trovano
+dalle etichette stampate prima dei puntini («Io sottoscritto», «Data», «Timbro e firma»).
+
+1. Da Word stampa in PDF la pagina da firmare e mettila in `privato\` (es. `MD.003_rev04.pdf`).
+2. In `privato\schema-rev09.json` (o la revisione in uso) cambia il nome del file in
+   `modelli` → `privacy`.
+3. `.venv\Scripts\python strumenti\estrai-campi.py`: si ferma se un'etichetta seguita dai puntini
+   non c'è o c'è più di una volta. Il controllo a occhio si fa con `anteprima-campi.py` come sopra.
+4. `.venv\Scripts\python strumenti\crea-pacchetto.py`, poi commit e push di `dati.bin`.
 
 ### Modifiche al codice dell'app
 

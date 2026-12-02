@@ -149,7 +149,8 @@ const GeneraPdf = (() => {
             const dw = img.width * s, dh = img.height * s;
             pagina.drawImage(img, { x: x + (w - dw) / 2, y: y + (h - dh) / 2, width: dw, height: dh });
           }
-          const url = firme && firme[id];
+          // soloTimbro: la firma col dito resta sull'incarico (es. informativa privacy MD.003)
+          const url = !pos.soloTimbro && firme && firme[id];
           if (url) {
             const img = await immagine('firma:' + id, url);
             const s = Math.min((w - 4) / img.width, (h - 4) / img.height);

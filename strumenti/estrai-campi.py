@@ -14,6 +14,11 @@ i rettangoli in coordinate pdf-lib (punti, origine in basso a sinistra).
 Nessuna coordinata è scritta a mano: per ogni pagina si cerca la scala e lo spostamento che
 portano le celle Excel sui segmenti dei bordi disegnati nel PDF, e ogni casella deve avere i suoi
 quattro lati nel PDF, altrimenti lo script si ferma.
+
+Le pagine che non vengono dal foglio Excel (senza "righe" nello schema, come l'informativa
+privacy MD.003 fatta in Word) usano al posto di "cella" un "segnaposto": l'etichetta stampata
+prima della riga di puntini da compilare (es. "Data" per "Data……"). Il campo prende la posizione
+dei puntini; per le firme il riquadro è alto "altezza" punti, centrato sulla riga.
 """
 import argparse
 import bisect
@@ -113,6 +118,44 @@ def rettangolo_excel(cella, geo):
     return col[c1 - 1], rig[r1 - 1], col[c2], rig[r2]
 
 
+PUNTINI = ".…"  # punto e puntini di sospensione (Word)
+
+
+def segnaposto(pg, etichetta):
+    """Riga di puntini subito dopo l'etichetta: (x0, x1, linea di base, alto, basso, corpo) in
+    coordinate PyMuPDF (origine in alto). Deve essercene una sola nella pagina."""
+    trovati = []
+    for blocco in pg.get_text("rawdict")["blocks"]:
+        for riga in blocco.get("lines", []):
+            car = [(c, s["size"]) for s in riga["spans"] for c in s["chars"]]
+            testo = "".join(c["c"] for c, _ in car)
+            for m in re.finditer(re.escape(etichetta) + rf"\s*([{PUNTINI}]{{3,}})", testo):
+                punti = car[m.start(1):m.end(1)]
+                trovati.append((punti[0][0]["bbox"][0], punti[-1][0]["bbox"][2], punti[0][0]["origin"][1],
+                                min(c["bbox"][1] for c, _ in punti), max(c["bbox"][3] for c, _ in punti),
+                                punti[0][1]))
+    if len(trovati) != 1:
+        fallisci(f"segnaposto «{etichetta}»: trovato {len(trovati)} volte nel PDF invece di una")
+    return trovati[0]
+
+
+def rettangolo_segnaposto(campo, pos, pg):
+    """Posizione di un campo di una pagina senza foglio Excel, dai puntini dopo l'etichetta."""
+    x0, x1, base, alto, basso, corpo = segnaposto(pg, pos["segnaposto"])
+    h = pg.rect.height
+    if campo["tipo"] == "firma":
+        altezza = pos.get("altezza", 40)
+        centro = (alto + basso) / 2
+        pos["rett"] = [round(x0, 2), round(h - centro - altezza / 2, 2), round(x1 - x0, 2), altezza]
+    elif campo["tipo"] in ("testo", "data"):
+        # il bordo inferiore è la linea di base dei puntini: il testo ci va sopra, come sulle righe
+        pos["rett"] = [round(x0, 2), round(h - base, 2), round(x1 - x0, 2), 10]
+        pos["allinea"] = pos.get("allinea", "centro")
+        pos["corpo"] = pos.get("corpo", round(max(corpo, 8), 2))  # come i dati scritti su MD.001
+    else:
+        fallisci(f"campo {campo['id']}: segnaposto solo per testi, date e firme")
+
+
 def segmenti(pagina_pdf):
     oriz, vert = [], []
     for g in pagina_pdf.get_drawings():
@@ -204,6 +247,13 @@ def main():
     problemi = []
     for pid, info in schema["pagine"].items():
         pg = pdf[info["modello"]][info["indice"]]
+        if "righe" not in info:  # pagina non stampata dal foglio Excel: posizioni dai segnaposto
+            for campo, pos in per_pagina[pid]:
+                if "segnaposto" not in pos:
+                    fallisci(f"campo {campo['id']}: la pagina {pid} non viene dal foglio, serve un segnaposto")
+                rettangolo_segnaposto(campo, pos, pg)
+            print(f"{pid}: {len(per_pagina[pid])} campi dai segnaposto")
+            continue
         oriz, vert = segmenti(pg)
         origine = (geo["colonne"][0], geo["righe"][info["righe"][0] - 1])
         rett = [rettangolo_excel(pos["cella"], geo) for campo, pos in per_pagina[pid]
@@ -271,7 +321,8 @@ def main():
         for campo in sez["campi"]:
             campo.pop("cella", None)
             for pos in campo["posizioni"]:
-                pos.pop("cella", None)
+                for chiave in ("cella", "segnaposto", "altezza"):
+                    pos.pop(chiave, None)
 
     uscita = cart / f"modulo-{args.rev}.json"
     uscita.write_text(json.dumps(schema, ensure_ascii=False, indent=1), encoding="utf-8")
