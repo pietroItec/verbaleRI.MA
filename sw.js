@@ -4,7 +4,7 @@
 // blocca su "Aggiornamento necessario" finché non si aggiorna.
 // Il modulo cifrato (dati.bin) invece va sempre prima in rete e poi in cache, quindi un modulo
 // nuovo arriva anche senza cambiare VERSIONE.
-const VERSIONE = 'incarico-v7';
+const VERSIONE = 'incarico-v8';
 const FILE = [
   './',
   'index.html',

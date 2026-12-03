@@ -156,6 +156,22 @@
     </div>
   </dialog>
 
+  <!-- Firma col dito: si apre toccando un riquadro firma (firma.js) -->
+  <dialog id="firma-dialogo" class="pannello piccolo">
+    <h2 id="firma-titolo">Firma</h2>
+    <p class="nota">Firma col dito nel riquadro, poi tocca «Fatto».</p>
+    <div class="firma-area firma-pad">
+      <img id="firma-timbro" class="firma-timbro" alt="" hidden>
+      <canvas id="firma-tela" class="firma-tela"></canvas>
+      <span id="firma-suggerimento" class="firma-vuota">Firma qui col dito</span>
+    </div>
+    <div class="pulsanti colonna">
+      <button type="button" id="firma-fatto" class="primario grande">Fatto</button>
+      <button type="button" id="firma-ricomincia">Ricomincia</button>
+      <button type="button" id="firma-annulla">Annulla</button>
+    </div>
+  </dialog>
+
   <!-- Ritaglio della firma caricata o della foto del timbro -->
   <dialog id="ritaglio" class="pannello piccolo">
     <h2 id="ritaglio-titolo">Ritaglia</h2>

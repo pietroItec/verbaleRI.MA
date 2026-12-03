@@ -1,9 +1,12 @@
 'use strict';
-// Riquadro per firmare col dito. Restituisce la firma come PNG (data URL) ritagliato sul tratto.
-// Opzioni: carica = la firma si può anche caricare da un'immagine (resta possibile firmare col dito);
-// timbro = { valore, onCambia }: foto del timbro mostrata sotto la tela, su cui si firma sopra.
+// Firme. Nel form il riquadro mostra solo la firma (e il timbro sotto) e non disegna: chi scorre
+// la pagina col dito passandoci sopra non lascia segni. Toccandolo si apre il dialogo per firmare
+// col dito, su una tela più grande. La firma è un PNG (data URL) ritagliato sul tratto.
+// Opzioni: titolo = nome del riquadro (in cima al dialogo); carica = la firma si può anche
+// caricare da un'immagine; timbro = { valore, onCambia }: foto del timbro sotto la firma.
 const Firma = (() => {
   const COLORE = '#14286e';
+  const $ = (id) => document.getElementById(id);
 
   function pulsante(testo, classe = 'piccolo') {
     const b = document.createElement('button');
@@ -31,26 +34,178 @@ const Firma = (() => {
     return { b, input };
   }
 
-  function crea(contenitore, valoreIniziale, onCambia, opzioni = {}) {
-    const tela = document.createElement('canvas');
-    tela.className = 'firma-tela';
-    const cancella = pulsante('Cancella firma');
-    const suggerimento = document.createElement('span');
-    suggerimento.className = 'firma-vuota';
-    const area = document.createElement('div');
-    area.className = 'firma-area';
-    const pulsanti = document.createElement('div');
-    pulsanti.className = 'firma-pulsanti';
-    pulsanti.append(cancella);
+  // ---------- Dialogo per firmare ----------
+  // Uno solo per tutta l'app. firma() lo apre e restituisce la firma nuova ('' = cancellata) o
+  // undefined se si annulla.
+  const pad = { pronto: false, ctx: null, box: null, ultimo: null, fine: null };
 
-    // Timbro: immagine sotto la tela trasparente.
+  function preparaDialogo() {
+    if (pad.pronto) return;
+    pad.pronto = true;
+    const tela = $('firma-tela');
+    pad.ctx = tela.getContext('2d');
+
+    // Coordinate in pixel della tela, anche se la tela sullo schermo cambia misura (rotazione).
+    const punto = (e) => {
+      const r = tela.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (tela.width / r.width), y: (e.clientY - r.top) * (tela.height / r.height) };
+    };
+    tela.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      tela.setPointerCapture(e.pointerId);
+      const ctx = pad.ctx;
+      pad.ultimo = punto(e);
+      ctx.beginPath();
+      ctx.arc(pad.ultimo.x, pad.ultimo.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fillStyle = COLORE;
+      ctx.fill();
+      estendi(pad.ultimo.x, pad.ultimo.y);
+      $('firma-suggerimento').hidden = true;
+    });
+    tela.addEventListener('pointermove', (e) => {
+      if (!pad.ultimo) return;
+      e.preventDefault();
+      const p = punto(e);
+      const ctx = pad.ctx;
+      ctx.beginPath();
+      ctx.moveTo(pad.ultimo.x, pad.ultimo.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      estendi(p.x, p.y);
+      pad.ultimo = p;
+    });
+    const stacca = () => { pad.ultimo = null; };
+    tela.addEventListener('pointerup', stacca);
+    tela.addEventListener('pointercancel', stacca);
+
+    $('firma-fatto').addEventListener('click', () => chiudiDialogo(esporta()));
+    $('firma-ricomincia').addEventListener('click', () => {
+      pad.ctx.clearRect(0, 0, tela.width, tela.height);
+      pad.box = null;
+      $('firma-suggerimento').hidden = false;
+    });
+    $('firma-annulla').addEventListener('click', () => chiudiDialogo(undefined));
+    $('firma-dialogo').addEventListener('cancel', (e) => { e.preventDefault(); chiudiDialogo(undefined); });
+  }
+
+  function estendi(x, y) {
+    const b = pad.box;
+    if (!b) pad.box = { x0: x, y0: y, x1: x, y1: y };
+    else {
+      b.x0 = Math.min(b.x0, x); b.y0 = Math.min(b.y0, y);
+      b.x1 = Math.max(b.x1, x); b.y1 = Math.max(b.y1, y);
+    }
+  }
+
+  // La firma già fatta si ridisegna al centro: si può aggiungere un tratto o ricominciare.
+  function disegnaImmagine(url, dpr) {
+    const tela = $('firma-tela');
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min((tela.width * 0.9) / img.width, (tela.height * 0.9) / img.height, 1.5 * dpr);
+      const w = img.width * s, h = img.height * s;
+      const x = (tela.width - w) / 2, y = (tela.height - h) / 2;
+      pad.ctx.drawImage(img, x, y, w, h);
+      estendi(x, y);
+      estendi(x + w, y + h);
+    };
+    img.src = url;
+  }
+
+  // Ritaglio sul tratto, con un po' di margine. Tela vuota: ''.
+  function esporta() {
+    if (!pad.box) return '';
+    const tela = $('firma-tela');
+    const pad4 = 4 * (window.devicePixelRatio || 1);
+    const x0 = Math.max(0, Math.floor(pad.box.x0 - pad4)), y0 = Math.max(0, Math.floor(pad.box.y0 - pad4));
+    const x1 = Math.min(tela.width, Math.ceil(pad.box.x1 + pad4)), y1 = Math.min(tela.height, Math.ceil(pad.box.y1 + pad4));
+    const t = document.createElement('canvas');
+    t.width = x1 - x0;
+    t.height = y1 - y0;
+    t.getContext('2d').drawImage(tela, x0, y0, t.width, t.height, 0, 0, t.width, t.height);
+    return t.toDataURL('image/png');
+  }
+
+  function chiudiDialogo(risultato) {
+    const fine = pad.fine;
+    pad.fine = null;
+    pad.ultimo = null;
+    if ($('firma-dialogo').open) $('firma-dialogo').close();
+    if (fine) fine(risultato);
+  }
+
+  function firma({ titolo, valore, timbro }) {
+    preparaDialogo();
+    if (pad.fine) chiudiDialogo(undefined);
+    $('firma-titolo').textContent = titolo || 'Firma';
+    const imgTimbro = $('firma-timbro');
+    imgTimbro.hidden = !timbro;
+    if (timbro) imgTimbro.src = timbro;
+    else imgTimbro.removeAttribute('src');
+    const sugg = $('firma-suggerimento');
+    sugg.textContent = timbro ? 'Firma sopra il timbro' : 'Firma qui col dito';
+    sugg.classList.toggle('con-timbro', !!timbro);
+    sugg.hidden = !!valore;
+    $('firma-dialogo').showModal();
+
+    // Misure della tela solo ora che il dialogo è visibile.
+    const tela = $('firma-tela');
+    const dpr = window.devicePixelRatio || 1;
+    const larg = tela.parentElement.clientWidth || 320;
+    tela.width = Math.round(larg * dpr);
+    tela.height = Math.round((larg / 2) * dpr); // più alta del riquadro: c'è più spazio per firmare
+    const ctx = pad.ctx;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = COLORE;
+    ctx.lineWidth = 2.4 * dpr;
+    pad.box = null;
+    if (valore) disegnaImmagine(valore, dpr);
+    return new Promise((ok) => { pad.fine = ok; });
+  }
+
+  // ---------- Riquadro nel form ----------
+  function crea(contenitore, valoreIniziale, onCambia, opzioni = {}) {
+    let valore = valoreIniziale || '';
     let timbro = opzioni.timbro ? opzioni.timbro.valore || '' : '';
+
+    const area = document.createElement('div');
+    area.className = 'firma-area firma-tocca';
+    area.setAttribute('role', 'button');
+    area.tabIndex = 0;
     const imgTimbro = document.createElement('img');
     imgTimbro.className = 'firma-timbro';
     imgTimbro.alt = 'Timbro';
+    const imgFirma = document.createElement('img');
+    imgFirma.className = 'firma-immagine';
+    imgFirma.alt = 'Firma';
+    const suggerimento = document.createElement('span');
+    suggerimento.className = 'firma-vuota';
+    area.append(imgTimbro, imgFirma, suggerimento);
+
+    const pulsanti = document.createElement('div');
+    pulsanti.className = 'firma-pulsanti';
+    const cancella = pulsante('Cancella firma');
+    pulsanti.append(cancella);
+
+    function cambia(url) {
+      valore = url || '';
+      aggiorna();
+      onCambia(valore);
+    }
+
+    async function apri() {
+      const url = await firma({ titolo: opzioni.titolo, valore, timbro });
+      if (url !== undefined) cambia(url);
+    }
+    area.addEventListener('click', apri);
+    area.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri(); }
+    });
+    cancella.addEventListener('click', () => cambia(''));
+
     let fotoTimbro = null, togliTimbro = null;
     if (opzioni.timbro) {
-      area.append(imgTimbro);
       const usaTimbro = (fotocamera) => async (file) => {
         const url = await Immagini.scegli(file, {
           titolo: 'Foto del timbro',
@@ -60,7 +215,7 @@ const Firma = (() => {
         });
         if (!url) return;
         timbro = url;
-        aggiornaTimbro();
+        aggiorna();
         opzioni.timbro.onCambia(url);
       };
       // Fotocamera diretta solo dove c'è un touch (telefono, tablet): sul computer sarebbe
@@ -72,161 +227,44 @@ const Firma = (() => {
       togliTimbro = pulsante('Rimuovi timbro');
       togliTimbro.addEventListener('click', () => {
         timbro = '';
-        aggiornaTimbro();
+        aggiorna();
         opzioni.timbro.onCambia('');
       });
       pulsanti.append(scatta.b, carica.b, togliTimbro, scatta.input, carica.input);
     }
-    area.append(tela, suggerimento);
 
     if (opzioni.carica) {
+      // la firma caricata si salva com'è, con la sua risoluzione
       const scelta = pulsanteImmagine('Carica firma…', async (file) => {
         const url = await Immagini.scegli(file, {
           titolo: 'Firma da immagine',
           testo: 'Trascina gli angoli della cornice per lasciare dentro solo la firma.',
         });
-        if (!url) return;
-        // la firma caricata si salva com'è (non riletta dalla tela), con la sua risoluzione
-        ctx.clearRect(0, 0, tela.width, tela.height);
-        box = null;
-        valore = url;
-        disegnaImmagine(url);
-        aggiornaSuggerimento();
-        onCambia(url);
+        if (url) cambia(url);
       });
       pulsanti.append(scelta.b, scelta.input);
     }
     contenitore.append(area, pulsanti);
 
-    const ctx = tela.getContext('2d');
-    let dpr = 1;
-    let box = null; // ingombro del tratto in pixel della tela
-    let ultimo = null;
-    let valore = valoreIniziale || '';
-
-    function dimensiona() {
-      const larg = area.clientWidth;
-      if (!larg) return;
-      dpr = window.devicePixelRatio || 1;
-      const alt = Math.round(larg / 2.4);
-      tela.width = Math.round(larg * dpr);
-      tela.height = Math.round(alt * dpr);
-      tela.style.height = alt + 'px';
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = COLORE;
-      ctx.lineWidth = 2.4 * dpr;
-      box = null;
-      if (valore) disegnaImmagine(valore);
-      aggiornaSuggerimento();
-    }
-
-    function disegnaImmagine(url) {
-      const img = new Image();
-      img.onload = () => {
-        const s = Math.min((tela.width * 0.9) / img.width, (tela.height * 0.9) / img.height, 1.5 * dpr);
-        const w = img.width * s, h = img.height * s;
-        const x = (tela.width - w) / 2, y = (tela.height - h) / 2;
-        ctx.drawImage(img, x, y, w, h);
-        estendi(x, y);
-        estendi(x + w, y + h);
-      };
-      img.src = url;
-    }
-
-    function estendi(x, y) {
-      if (!box) box = { x0: x, y0: y, x1: x, y1: y };
-      else {
-        box.x0 = Math.min(box.x0, x); box.y0 = Math.min(box.y0, y);
-        box.x1 = Math.max(box.x1, x); box.y1 = Math.max(box.y1, y);
-      }
-    }
-
-    function punto(e) {
-      const r = tela.getBoundingClientRect();
-      return { x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr };
-    }
-
-    function esporta() {
-      if (!box) return '';
-      const pad = 4 * dpr;
-      const x0 = Math.max(0, Math.floor(box.x0 - pad)), y0 = Math.max(0, Math.floor(box.y0 - pad));
-      const x1 = Math.min(tela.width, Math.ceil(box.x1 + pad)), y1 = Math.min(tela.height, Math.ceil(box.y1 + pad));
-      const t = document.createElement('canvas');
-      t.width = x1 - x0;
-      t.height = y1 - y0;
-      t.getContext('2d').drawImage(tela, x0, y0, t.width, t.height, 0, 0, t.width, t.height);
-      return t.toDataURL('image/png');
-    }
-
-    function aggiornaSuggerimento() {
-      suggerimento.textContent = timbro ? 'Firma sopra il timbro col dito' : 'Firma qui col dito';
-      suggerimento.hidden = !!valore;
-      suggerimento.classList.toggle('con-timbro', !!timbro);
-      cancella.hidden = !valore;
-    }
-
-    function aggiornaTimbro() {
-      if (!opzioni.timbro) return;
+    function aggiorna() {
+      imgFirma.hidden = !valore;
+      if (valore) imgFirma.src = valore;
+      else imgFirma.removeAttribute('src');
       imgTimbro.hidden = !timbro;
       if (timbro) imgTimbro.src = timbro;
       else imgTimbro.removeAttribute('src');
-      fotoTimbro.textContent = timbro ? 'Rifai foto timbro' : 'Fotografa timbro';
-      togliTimbro.hidden = !timbro;
-      aggiornaSuggerimento();
-    }
-    aggiornaTimbro();
-    aggiornaSuggerimento();
-
-    tela.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      tela.setPointerCapture(e.pointerId);
-      ultimo = punto(e);
-      ctx.beginPath();
-      ctx.arc(ultimo.x, ultimo.y, ctx.lineWidth / 2, 0, Math.PI * 2);
-      ctx.fillStyle = COLORE;
-      ctx.fill();
-      estendi(ultimo.x, ultimo.y);
-      suggerimento.hidden = true;
-    });
-    tela.addEventListener('pointermove', (e) => {
-      if (!ultimo) return;
-      e.preventDefault();
-      const p = punto(e);
-      ctx.beginPath();
-      ctx.moveTo(ultimo.x, ultimo.y);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-      estendi(p.x, p.y);
-      ultimo = p;
-    });
-    const fine = () => {
-      if (!ultimo) return;
-      ultimo = null;
-      valore = esporta();
-      aggiornaSuggerimento();
-      onCambia(valore);
-    };
-    tela.addEventListener('pointerup', fine);
-    tela.addEventListener('pointercancel', fine);
-
-    // Cancella solo la firma: il timbro resta.
-    cancella.addEventListener('click', () => {
-      ctx.clearRect(0, 0, tela.width, tela.height);
-      box = null;
-      valore = '';
-      aggiornaSuggerimento();
-      onCambia('');
-    });
-
-    // La tela prende le misure quando diventa visibile (sezioni nascoste) e se cambia larghezza.
-    let larghezza = 0;
-    new ResizeObserver(() => {
-      if (area.clientWidth && area.clientWidth !== larghezza) {
-        larghezza = area.clientWidth;
-        dimensiona();
+      suggerimento.textContent = timbro ? 'Tocca per firmare sopra il timbro' : 'Tocca per firmare';
+      suggerimento.hidden = !!valore;
+      suggerimento.classList.toggle('con-timbro', !!timbro);
+      cancella.hidden = !valore;
+      area.setAttribute('aria-label', (opzioni.titolo ? opzioni.titolo + ': ' : '')
+        + (valore ? 'firmato, tocca per rifare la firma' : 'tocca per firmare'));
+      if (opzioni.timbro) {
+        fotoTimbro.textContent = timbro ? 'Rifai foto timbro' : 'Fotografa timbro';
+        togliTimbro.hidden = !timbro;
       }
-    }).observe(area);
+    }
+    aggiorna();
   }
 
   return { crea };

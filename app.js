@@ -566,6 +566,7 @@
         else delete incarico.firme[c.id];
         salva();
       }, {
+        titolo: c.etichetta,
         carica: !!c.carica,
         timbro: c.timbro ? {
           valore: incarico.timbri[c.id],

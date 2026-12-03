@@ -15,6 +15,11 @@ Nessuna coordinata è scritta a mano: per ogni pagina si cerca la scala e lo spo
 portano le celle Excel sui segmenti dei bordi disegnati nel PDF, e ogni casella deve avere i suoi
 quattro lati nel PDF, altrimenti lo script si ferma.
 
+Un testo con "maschera" copre di bianco quello che è stampato sotto prima di scriverci (es. un
+testo libero al posto di caselle stampate); "allarga" (punti) estende la maschera oltre la cella,
+per coprire anche i bordi delle caselle. Un campo con "posizioni": [] non si stampa: serve solo a
+mostrare altri campi nell'app (es. la casella «Altro» che apre un testo libero).
+
 Le pagine che non vengono dal foglio Excel (senza "righe" nello schema, come l'informativa
 privacy MD.003 fatta in Word) usano al posto di "cella" un "segnaposto": l'etichetta stampata
 prima della riga di puntini da compilare (es. "Data" per "Data……"). Il campo prende la posizione
@@ -302,6 +307,9 @@ def main():
                 else:
                     y1 = sotto
             h = pg.rect.height
+            # allarga: la maschera copre anche i bordi disegnati sulle celle (es. caselle da nascondere)
+            a = pos.get("allarga", 0)
+            x0, y0, x1, y1 = x0 - a, y0 - a, x1 + a, y1 + a
             pos["rett"] = [round(x0, 2), round(h - y1, 2), round(x1 - x0, 2), round(y1 - y0, 2)]
             if campo["tipo"] in ("testo", "data"):
                 allinea, corpo, grassetto, colore = formato_cella(libro, foglio, pos["cella"])
@@ -321,7 +329,7 @@ def main():
         for campo in sez["campi"]:
             campo.pop("cella", None)
             for pos in campo["posizioni"]:
-                for chiave in ("cella", "segnaposto", "altezza"):
+                for chiave in ("cella", "segnaposto", "altezza", "allarga"):
                     pos.pop(chiave, None)
 
     uscita = cart / f"modulo-{args.rev}.json"

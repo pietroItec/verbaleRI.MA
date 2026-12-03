@@ -35,7 +35,11 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
   momento resta il valore scritto a mano, e sotto compare la tariffa con **Usa tariffa** per
   rimetterla. Se non lo tocchi, nel PDF va il prezzo di tariffa. Vale anche per le ubicazioni
   dell'Allegato A.
-- **Firme**: facoltative, col dito. Se non firmi, il riquadro resta vuoto per timbro e firma a mano.
+- **Bonifico «Altro»**: per termini diversi da «vista fattura» e «30 gg d.f.» (es. 60 gg d.f.f.m.).
+  Nel PDF il testo scritto va al posto delle due caselle.
+- **Firme**: facoltative, col dito. Si tocca il riquadro e si apre lo spazio per firmare, poi
+  **Fatto**: scorrendo la pagina sopra il riquadro non resta nessun segno. Se non firmi, il
+  riquadro resta vuoto per timbro e firma a mano.
   - **ITEC**: oltre che col dito si può usare **Carica firma…** con un'immagine della firma (meglio
     un PNG trasparente; se ha lo sfondo bianco l'app lo toglie). Va caricata su ogni incarico.
   - **Cliente** (e delegante nell'Allegato B): **Fotografa timbro** apre subito la fotocamera
@@ -184,11 +188,54 @@ $env:RIMA_PROVA = "una-password-di-prova"
 
 e apri `http://localhost:9431/?dati=dati-prova.bin`.
 
+### Prove automatiche
+
+```powershell
+.venv\Scripts\python prove\esegui.py
+```
+
+Controlli veloci (un paio di secondi, senza browser) delle regole di questa pagina:
+
+- **privacy**: niente PDF, Excel, `privato\` o pacchetti di prova tra i file che vanno su GitHub;
+  `.gitignore` li esclude ancora; nessun testo del modulo (etichette, note, tariffe) né la password
+  di prova nei file pubblicati;
+- **aggiornamenti**: `VERSIONE` in `sw.js` uguale all'ultima voce di `novita.js`, e aumentata se è
+  cambiato un file dell'app rispetto all'ultimo commit; tutti i file usati dall'app sono nella
+  cache per l'uso senza rete;
+- **`dati.bin`**: intestazione valida, letta da `cifratura.js` come da Python; rigenerato dopo
+  l'ultima modifica di `privato\`; `cifratura.js` legge tutti i dati che contiene, e se comincia a
+  tenerne uno nuovo `FORMATO` è aumentato;
+- **modulo e tariffe** (da `privato\`): riferimenti tra i campi, posizioni dentro le pagine dei
+  PDF, fasce delle tariffe in ordine;
+- **codice**: sintassi dei JavaScript (con QuickJS), elementi di `index.html` cercati dagli
+  script, sintassi degli script Python.
+
+Le prove non contengono niente del modulo: quello che serve lo leggono da `privato\` quando
+partono. Senza `privato\` (altro PC) quelle prove vengono saltate e il motivo viene scritto.
+Su un `.venv` creato prima delle prove serve una volta
+`.venv\Scripts\python -m pip install -r strumenti\requirements.txt` (aggiunge `quickjs`).
+
+Con Claude Code, `.claude\settings.json` (solo su questo PC: `.claude\` è escluso da git) lancia
+`prove\fine_turno.py` alla fine di ogni turno di Claude e prima del riquadro finale con «Commit».
+Se ci sono file da committare:
+
+- con prove **non superate** Claude deve correggere o spiegare perché non può;
+- con prove **superate** Claude fa commit e push su GitHub e poi aspetta che il sito sia
+  aggiornato con `prove\attendi_pages.py`, che confronta i file pubblicati con quelli del
+  commit, e dice quando la versione è online.
+
+Con gli stessi file l'hook interviene una volta sola, poi lascia passare.
+
+```powershell
+.venv\Scripts\python prove\attendi_pages.py
+```
+
 ### Prima di ogni push
 
 ```powershell
+.venv\Scripts\python prove\esegui.py
 git ls-files
 ```
 
-Non devono esserci `.pdf`, `.xls`, `privato/` né `dati-prova.bin`: l'unico file del modulo
-pubblicato è `dati.bin`.
+Le prove devono essere tutte superate. In `git ls-files` non devono esserci `.pdf`, `.xls`,
+`privato/` né `dati-prova.bin`: l'unico file del modulo pubblicato è `dati.bin`.

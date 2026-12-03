@@ -4,6 +4,15 @@
 // ('incarico-v' + versione): dopo l'aggiornamento il telefono mostra da solo le voci nuove.
 const NOVITA = [
   {
+    versione: 8,
+    data: '2026-12-03',
+    voci: [
+      "Firme: tocca il riquadro della firma e si apre uno spazio più grande dove firmare col dito, poi tocca «Fatto». Scorrendo la pagina col dito non restano più segni nei riquadri.",
+      "Pagamento con bonifico: oltre a «vista fattura» e «30 gg d.f.» c'è «Altro», dove scrivi i termini che vuoi (per esempio 60 gg d.f.f.m.). Nel PDF il testo va al posto delle due caselle.",
+      "Per avere «Altro» serve la nuova versione del modulo: l'app chiede una volta la password.",
+    ],
+  },
+  {
     versione: 7,
     data: '2026-12-03',
     voci: [

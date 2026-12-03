@@ -154,16 +154,25 @@ button:active { transform: translateY(1px); }
 .riga { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 @media (max-width: 420px) { .riga { grid-template-columns: 1fr; } }
 
-/* Firma */
+/* Firma: nel form il riquadro mostra firma e timbro (non disegna, così scorrendo la pagina non
+   resta nessun segno); si firma nel dialogo che si apre toccandolo. */
 .firma { margin-bottom: 14px; }
 .firma > span { display: block; font-size: 14px; color: var(--tenue); margin-bottom: 4px; }
 .firma-area { position: relative; border: 1px dashed var(--tenue); border-radius: 10px; background: #fff; overflow: hidden; }
-.firma-tela { position: relative; display: block; width: 100%; touch-action: none; }
-.firma-timbro {
+.firma-tocca { aspect-ratio: 2.4; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.firma-tocca:focus-visible { outline: 2px solid var(--primario); outline-offset: 2px; }
+.firma-tocca:active { background: #f3f5f9; }
+.firma-tela { position: relative; display: block; width: 100%; height: auto; touch-action: none; }
+.firma-timbro, .firma-immagine {
   position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain;
-  pointer-events: none; user-select: none; -webkit-user-select: none;
+  pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .firma-vuota { position: absolute; inset: 0; display: grid; place-content: center; color: #8a93a5; pointer-events: none; }
+.firma-tocca .firma-vuota { color: var(--primario); font-weight: 600; }
+#firma-dialogo { max-width: 640px; }
+#firma-dialogo h2 { margin: 0 0 4px; }
+#firma-dialogo .nota { color: var(--tenue); font-size: 14px; margin: 4px 0 10px; }
+.firma-pad { border: 2px solid var(--primario); margin-bottom: 14px; }
 .firma-vuota.con-timbro { place-content: end center; padding-bottom: 6px; font-size: 14px; }
 .firma-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 
