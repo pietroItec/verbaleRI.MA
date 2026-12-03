@@ -54,23 +54,31 @@ def chiedi_password(env, conferma):
     return pw
 
 
-def cifra(args):
-    cart = Path(args.cartella)
-    modulo = json.loads((cart / f"modulo-{args.rev}.json").read_text(encoding="utf-8"))
-    contenuto = {
+def contenuto(cartella, rev):
+    """Testo in chiaro del pacchetto e sua versione. Lo usano anche le prove (prove/test_pacchetto.py)
+    per controllare che dati.bin sia stato rigenerato dopo l'ultima modifica di privato\\."""
+    cart = Path(cartella)
+    modulo = json.loads((cart / f"modulo-{rev}.json").read_text(encoding="utf-8"))
+    dati = {
         "modulo": modulo,
         "modelli": {nome: base64.b64encode((cart / file).read_bytes()).decode("ascii")
                     for nome, file in modulo["modelli"].items()},
         "sorgenti": {f.name: f.read_text(encoding="utf-8-sig")
-                     for f in (cart / f"schema-{args.rev}.json", cart / f"geometria-{args.rev}.json")},
+                     for f in (cart / f"schema-{rev}.json", cart / f"geometria-{rev}.json")},
     }
     tariffe = cart / "tariffe.json"
     if tariffe.exists():
-        contenuto["tariffe"] = json.loads(tariffe.read_text(encoding="utf-8-sig"))
-    else:
+        dati["tariffe"] = json.loads(tariffe.read_text(encoding="utf-8-sig"))
+    chiaro = json.dumps(dati, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    versione = f"{rev}-{hashlib.sha256(chiaro).hexdigest()[:10]}"
+    return chiaro, versione
+
+
+def cifra(args):
+    if not (Path(args.cartella) / "tariffe.json").exists():
         print("Nota: privato\\tariffe.json non c'è, il pacchetto non avrà prezzi suggeriti.")
-    chiaro = json.dumps(contenuto, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    versione = f"{args.rev}-{hashlib.sha256(chiaro).hexdigest()[:10]}".encode("ascii")
+    chiaro, versione = contenuto(args.cartella, args.rev)
+    versione = versione.encode("ascii")
 
     password = chiedi_password(args.password_env, conferma=True)
     sale, iv = os.urandom(16), os.urandom(12)

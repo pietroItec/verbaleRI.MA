@@ -1,6 +1,8 @@
-# Solo per gli strumenti di sviluppo (non servono all'app):
+# Solo per gli strumenti di sviluppo e le prove (non servono all'app):
 #   python -m venv .venv
 #   .venv\Scripts\python -m pip install -r strumenti\requirements.txt
 pymupdf
 cryptography
 xlrd
+# prove\: controllo della sintassi dei file JavaScript
+quickjs
