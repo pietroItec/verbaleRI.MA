@@ -67,13 +67,14 @@ const GeneraPdf = (() => {
     return Object.entries(modulo.pagine).filter(([, p]) => condizione(p.seSpuntato, valori)).map(([id]) => id);
   }
 
-  function nomeFile(modulo, valori) {
+  // Dalla Rev. 1 in poi il nome finisce con " - rev1", " - rev2"…; la Rev. 0 non lo porta.
+  function nomeFile(modulo, valori, rev = 0) {
     const rs = String(valori.ragioneSociale || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
     const data = valori.data || oggiIso();
-    return [modulo.nomeFile, rs, data].filter(Boolean).join(' - ') + '.pdf';
+    return [modulo.nomeFile, rs, data, rev > 0 ? 'rev' + rev : ''].filter(Boolean).join(' - ') + '.pdf';
   }
 
-  async function genera({ modulo, modelli, valori, firme, timbri, debug }) {
+  async function genera({ modulo, modelli, valori, firme, timbri, debug, rev = 0 }) {
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const NERO = rgb(0, 0, 0);
     const doc = await PDFDocument.create();
@@ -174,7 +175,7 @@ const GeneraPdf = (() => {
       }
     }
 
-    doc.setTitle(nomeFile(modulo, valori).replace(/\.pdf$/, ''));
+    doc.setTitle(nomeFile(modulo, valori, rev).replace(/\.pdf$/, ''));
     doc.setCreator('Incarico DPR 462 (app)');
     doc.setProducer('pdf-lib');
     doc.setCreationDate(new Date());

@@ -26,7 +26,9 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
 
 ## Come si usa
 
-- Compila le sezioni: tutto si salva da solo a ogni modifica.
+- Quando apri l'app parte sempre un **incarico nuovo**. Compila le sezioni: finché non premi
+  **Genera PDF** è una **bozza**, che si salva da sola a ogni modifica e resta nell'Archivio sotto
+  «Da completare».
 - Le sezioni dell'**Allegato A** compaiono se spunti «più impianti con diverse ubicazioni», quelle
   dell'**Allegato B** se spunti «soggetto delegato». Nel PDF gli allegati ci sono solo in quei casi.
 - **Prezzi A2/A3**: scrivendo i kW l'importo si compila con la tariffa. Si può cambiare: da quel
@@ -49,7 +51,27 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
   la data dell'incarico e il timbro del cliente (senza la firma col dito, che resta sull'incarico).
   Se un dato manca, resta la riga di puntini da compilare a mano.
 - **Genera PDF** → **Condividi** (Mail, WhatsApp, Salva su File, Stampa) oppure **Apri** / **Scarica**.
-- **Archivio**: riapri, **duplica** (stesso cliente, data di oggi, senza firme né timbri) o elimina gli incarichi.
+- **Genera PDF salva l'incarico**, anche con firme mancanti o avvisi aperti: diventa la **Rev. 0**.
+  In alto, accanto al nome, si vede lo stato: «Bozza», «Rev. 1» oppure «Rev. 1 · modificato».
+  - Se riapri un incarico salvato e lo cambi, le modifiche non toccano la revisione salvata. Quando
+    passi a un altro (Nuovo, Apri, Duplica) l'app chiede **Salva come Rev. N** / **Non salvare** /
+    **Annulla**. Anche **Genera PDF** salva le modifiche come revisione nuova; rifarlo senza
+    modifiche non crea revisioni.
+  - Ogni revisione resta intera (dati, firme, timbri). Dalla Rev. 1 il nome del PDF finisce con
+    «rev1», «rev2»…
+  - Se il telefono chiude l'app mentre modifichi un incarico salvato, le modifiche restano da
+    parte: riaprendolo dall'Archivio scegli **Riprendi le modifiche** o **Scartale**.
+- **Archivio**, in due gruppi:
+  - **Da completare**: le bozze, con quante cose restano da controllare. **Elimina bozze vecchie**
+    compare se ce ne sono ferme da più di 30 giorni (chiede conferma; da sole non si cancellano).
+  - **Salvati**: revisione, data e se il PDF è stato generato. In **Revisioni** c'è l'elenco di tutte
+    le revisioni, ognuna col pulsante **PDF** per rifarlo così com'era.
+  - Per ognuno: riapri, **duplica** (nuova bozza con lo stesso cliente, data di oggi, senza firme né
+    timbri) o elimina (con tutte le revisioni).
+- **Segnala un problema** (nell'Archivio): scrivi cosa è successo e si apre l'app di posta con la
+  mail per laboratorio@itec-cert.it già pronta. Contiene versione dell'app e del modulo, telefono,
+  stato dell'incarico aperto e gli ultimi 5 errori, mai i dati dei clienti. Prima di inviarla si può
+  aggiungere uno screenshot. L'indirizzo è `MAIL_SEGNALAZIONI` in `app.js`.
 - **Esporta copia** salva un file con tutti gli incarichi (firme comprese) da tenere al sicuro;
   **Importa copia** li rimette, anche su un altro telefono.
 
@@ -60,7 +82,7 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
 
 Sono **obbligatori**: l'app li cerca quando la apri (o ci torni dopo almeno 10 minuti) e, se il
 telefono è in rete e c'è una versione nuova, si blocca finché non si aggiorna. L'incarico aperto
-resta salvato e si riapre dopo. Senza rete si lavora come sempre con la versione che c'è.
+resta salvato e dopo l'aggiornamento si riapre lo stesso, modifiche comprese. Senza rete si lavora come sempre con la versione che c'è.
 
 - **App:** compare **Aggiornamento necessario** → **Aggiorna ora**.
 - **Modulo:** se viene pubblicato un `dati.bin` nuovo (nuova revisione, nuove tariffe o nuova

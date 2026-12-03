@@ -25,6 +25,46 @@
     scrivi(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* non indispensabile */ } },
   };
 
+  // ---------- Ultimi errori (per «Segnala un problema») ----------
+  // Il telefono tiene gli ultimi 5 errori, solo il messaggio e l'ora, e li mette nella mail di
+  // segnalazione. Contano anche quelli che l'app gestisce da sola (passano da console.error).
+  const ERRORI_MAX = 5;
+  function annotaErrore(x) {
+    const testo = x && x.message ? (x.name && x.name !== 'Error' ? x.name + ': ' : '') + x.message : String(x);
+    let lista = [];
+    try { lista = JSON.parse(memoria.leggi('ultimiErrori') || '[]'); } catch (e) { lista = []; }
+    if (!Array.isArray(lista)) lista = [];
+    lista.push({ quando: new Date().toISOString(), testo: testo.slice(0, 160) });
+    memoria.scrivi('ultimiErrori', JSON.stringify(lista.slice(-ERRORI_MAX)));
+  }
+  function ultimiErrori() {
+    try {
+      const lista = JSON.parse(memoria.leggi('ultimiErrori') || '[]');
+      return Array.isArray(lista) ? lista : [];
+    } catch (e) { return []; }
+  }
+  const erroreConsole = console.error.bind(console);
+  console.error = (...a) => {
+    try { annotaErrore(a.find((x) => x instanceof Error) || a.join(' ')); } catch (e) { /* mai bloccare */ }
+    erroreConsole(...a);
+  };
+  window.addEventListener('error', (e) => {
+    if (/^ResizeObserver loop/.test(e.message || '')) return; // avviso innocuo del browser (riquadri firma)
+    annotaErrore(e.error || `${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`);
+  });
+  window.addEventListener('unhandledrejection', (e) => annotaErrore(e.reason || 'operazione non riuscita'));
+
+  // sessionStorage sopravvive alle ricariche (es. «Aggiorna ora») ma non alla chiusura dell'app:
+  // così si distingue una ricarica, che riprende l'incarico aperto, da una riapertura, che ne
+  // apre uno nuovo.
+  const STESSA_SESSIONE = (() => {
+    try {
+      const gia = sessionStorage.getItem('aperta') === '1';
+      sessionStorage.setItem('aperta', '1');
+      return gia;
+    } catch (e) { return false; }
+  })();
+
   // ---------- Colore dell'app ----------
   // Preferenza del singolo telefono. Si applica subito: finché non parte avvio() è tutto nascosto.
   const COLORI = [
@@ -141,15 +181,74 @@
   }
 
   // ---------- Stato ----------
+  // Un incarico è una bozza finché non si preme «Genera PDF»: le bozze si salvano da sole a ogni
+  // modifica. Da lì in poi è salvato a revisioni (Rev. 0, 1, 2…): il record nell'archivio cambia
+  // solo con Genera PDF o con «Salva» all'uscita, e ogni revisione vecchia resta intera.
+  //
+  // Record nell'archivio (store "incarichi"):
+  //   { id, creato, modificato, stato: 'bozza' | 'salvato', valori, firme, timbri, prezziAuto,
+  //     rev, salvato, pdf,          // solo salvato: revisione corrente, quando, ultimo PDF (o null)
+  //     precedenti: [{ rev, salvato, pdf, valori, firme, timbri, prezziAuto }],
+  //     modifiche: { valori, firme, timbri, prezziAuto, modificato } }  // in sospeso, non salvate
   let pacchetto = null; // { versione, modulo, modelli }
   let campi = null;     // Map id -> { campo, sezione }
-  let incarico = null;  // { id, creato, modificato, valori, firme, timbri, prezziAuto, pdf }
+  let incarico = null;  // copia di lavoro legata al form: { id, creato, modificato, stato, valori, firme, timbri, prezziAuto }
+  let ufficiale = null; // per gli incarichi salvati: il record com'è nell'archivio (senza modifiche); bozze: null
   let sporco = false;
   let timer = null;
   const viste = [];     // { voce, el, input, aiuto } per aggiornare visibilità e avvisi
   const vistaSezioni = [];
+  const DATI = ['valori', 'firme', 'timbri', 'prezziAuto'];
+  const GIORNI_BOZZA_VECCHIA = 30;
 
-  // Il duplicato tiene i dati del cliente ma non firme né timbri.
+  function dati(x) {
+    const d = {};
+    for (const k of DATI) d[k] = (x && x[k]) || {};
+    return d;
+  }
+  function copia(o) {
+    return typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o));
+  }
+  // Confronto che ignora l'ordine e i valori vuoti: una casella spuntata e poi tolta non è una modifica.
+  const pieno = (v) => !(v === '' || v === false || v === null || v === undefined);
+  function stessaMappa(a, b) {
+    const ka = Object.keys(a || {}).filter((k) => pieno(a[k]));
+    const kb = Object.keys(b || {}).filter((k) => pieno(b[k]));
+    return ka.length === kb.length && ka.every((k) => a[k] === b[k]);
+  }
+  const uguali = (a, b) => DATI.every((k) => stessaMappa(a[k], b[k]));
+  // true se l'incarico salvato aperto ha modifiche rispetto alla sua revisione
+  const modificato = () => !!ufficiale && !!incarico && !uguali(incarico, ufficiale);
+
+  // Una bozza senza niente di scritto (al massimo la data di oggi messa dall'app) non si tiene.
+  function haContenuto(d) {
+    if (Object.values(d.firme || {}).some(Boolean) || Object.values(d.timbri || {}).some(Boolean)) return true;
+    return Object.entries(d.valori || {}).some(([k, v]) => {
+      const voce = campi && campi.get(k);
+      if (voce && voce.campo.oggi) return false;
+      return v === true || (typeof v === 'string' && v.trim() !== '');
+    });
+  }
+
+  // Gli incarichi di prima delle revisioni non hanno stato: con un PDF generato valgono come Rev. 0.
+  function normalizza(rec) {
+    if (!rec.stato) {
+      if (rec.pdf) Object.assign(rec, { stato: 'salvato', rev: 0, salvato: rec.modificato || rec.pdf });
+      else rec.stato = 'bozza';
+    }
+    if (rec.stato === 'salvato') {
+      if (typeof rec.rev !== 'number') rec.rev = 0;
+      if (!Array.isArray(rec.precedenti)) rec.precedenti = [];
+    }
+    for (const k of DATI) rec[k] = rec[k] || {};
+    return rec;
+  }
+
+  function nomeIncarico(inc) {
+    return String((inc.valori || {}).ragioneSociale || '').trim() || '(senza ragione sociale)';
+  }
+
+  // Il duplicato tiene i dati del cliente ma non firme né timbri. È sempre una bozza.
   function nuovoIncarico(base) {
     const valori = {};
     const prezziAuto = {};
@@ -162,7 +261,7 @@
     }
     for (const [id, { campo }] of campi) if (campo.oggi) valori[id] = GeneraPdf.oggiIso();
     const ora = new Date().toISOString();
-    return { id: nuovoId(), creato: ora, modificato: ora, valori, firme: {}, timbri: {}, prezziAuto };
+    return { id: nuovoId(), creato: ora, modificato: ora, stato: 'bozza', valori, firme: {}, timbri: {}, prezziAuto };
   }
 
   // ---------- Prezzi suggeriti (tariffa A2/A3 in base ai kW) ----------
@@ -249,22 +348,168 @@
     };
   }
 
+  // ---------- Salvataggio ----------
+  // Automatico (a ogni modifica): le bozze si salvano com'è; per gli incarichi salvati la revisione
+  // resta com'è e le modifiche vanno da parte, così non si perdono se il telefono chiude l'app.
   function salva() {
     sporco = true;
     incarico.modificato = new Date().toISOString();
     clearTimeout(timer);
     timer = setTimeout(salvaSubito, 300);
+    mostraStato();
   }
   async function salvaSubito() {
     clearTimeout(timer);
     if (!sporco || !incarico) return;
     sporco = false;
     try {
-      await DB.scrivi('incarichi', incarico);
-      memoria.scrivi('incaricoCorrente', incarico.id);
+      await scriviLavoro();
     } catch (e) {
       sporco = true;
       console.error(e);
+    }
+  }
+  async function scriviLavoro() {
+    if (!ufficiale) {
+      if (haContenuto(incarico)) {
+        const { id, creato, modificato } = incarico;
+        await DB.scrivi('incarichi', { id, creato, modificato, stato: 'bozza', ...dati(incarico) });
+        memoria.scrivi('incaricoCorrente', id);
+      } else {
+        await DB.cancella('incarichi', incarico.id); // bozza svuotata: non resta in archivio
+      }
+      return;
+    }
+    const rec = { ...ufficiale };
+    if (modificato()) {
+      rec.modifiche = { ...dati(incarico), modificato: incarico.modificato };
+      rec.modificato = incarico.modificato;
+    }
+    await DB.scrivi('incarichi', rec);
+    memoria.scrivi('incaricoCorrente', incarico.id);
+  }
+
+  // Salvataggio vero, con Genera PDF o «Salva» all'uscita. La prima volta nasce la Rev. 0; dopo una
+  // modifica nasce la revisione successiva e quella di prima passa intera in «precedenti». Senza
+  // modifiche resta la stessa revisione (con pdf: true se ne segna solo il nuovo PDF).
+  // istantanea: i dati da salvare (per Genera PDF, quelli da cui è stato fatto il PDF).
+  function prossimaRev(istantanea = incarico) {
+    if (!ufficiale) return 0;
+    return uguali(istantanea, ufficiale) ? ufficiale.rev : ufficiale.rev + 1;
+  }
+  async function salvaRevisione({ pdf, istantanea = copia(dati(incarico)) }) {
+    clearTimeout(timer);
+    const ora = new Date().toISOString();
+    const segnaPdf = pdf ? ora : null;
+    let rec;
+    if (!ufficiale) {
+      rec = {
+        id: incarico.id, creato: incarico.creato, modificato: ora, stato: 'salvato',
+        rev: 0, salvato: ora, pdf: segnaPdf, precedenti: [], ...istantanea,
+      };
+    } else if (!uguali(istantanea, ufficiale)) {
+      const { rev, salvato } = ufficiale;
+      rec = {
+        ...ufficiale, ...istantanea, modificato: ora, rev: rev + 1, salvato: ora, pdf: segnaPdf,
+        precedenti: [...ufficiale.precedenti, { rev, salvato, pdf: ufficiale.pdf || null, ...dati(ufficiale) }],
+      };
+    } else {
+      rec = { ...ufficiale, modificato: ora, pdf: segnaPdf || ufficiale.pdf || null };
+    }
+    // ufficiale cambia prima della scrittura: un salvataggio automatico che parte nel frattempo
+    // usa già la revisione nuova.
+    const prima = ufficiale;
+    ufficiale = rec;
+    sporco = false;
+    try {
+      await DB.scrivi('incarichi', modificato()
+        ? { ...rec, modifiche: { ...dati(incarico), modificato: incarico.modificato } }
+        : rec);
+    } catch (e) {
+      ufficiale = prima;
+      sporco = true;
+      mostraStato();
+      throw e;
+    }
+    incarico.stato = 'salvato';
+    incarico.modificato = rec.modificato;
+    memoria.scrivi('incaricoCorrente', incarico.id);
+    mostraStato();
+    return rec;
+  }
+
+  // Butta le modifiche in sospeso: nell'archivio resta la revisione salvata. Si usa solo quando si
+  // passa subito a un altro incarico (o se ne apre la revisione), quindi il form non va toccato.
+  async function scartaModifiche() {
+    clearTimeout(timer);
+    sporco = false;
+    await DB.scrivi('incarichi', ufficiale);
+  }
+
+  // Prima di passare a un altro incarico. Le bozze sono già salvate; per un incarico salvato e
+  // modificato si chiede se farne una revisione nuova. false = si resta qui.
+  async function puoiLasciare() {
+    await salvaSubito();
+    if (!modificato()) return true;
+    const rev = ufficiale.rev;
+    const scelta = await chiedi({
+      titolo: 'Salvare le modifiche?',
+      testo: `Hai modificato «${nomeIncarico(incarico)}» dopo la Rev. ${rev}. Se salvi diventa la Rev. ${rev + 1}; la Rev. ${rev} resta nell'archivio.`,
+      pulsanti: [
+        { id: 'salva', testo: `Salva come Rev. ${rev + 1}`, classe: 'primario grande' },
+        { id: 'scarta', testo: 'Non salvare', classe: 'pericolo' },
+        { id: 'annulla', testo: 'Annulla' },
+      ],
+      predefinita: 'annulla',
+    });
+    if (scelta === 'annulla') return false;
+    try {
+      if (scelta === 'salva') await salvaRevisione({ pdf: false });
+      else await scartaModifiche();
+    } catch (e) {
+      console.error(e);
+      alert('Non sono riuscito a salvare: ' + e.message);
+      return false;
+    }
+    return true;
+  }
+
+  // Domanda con pulsanti (sopra anche all'archivio). Restituisce l'id del pulsante scelto;
+  // chiudendo senza scegliere (tasto Esc, indietro) vale «predefinita».
+  function chiedi({ titolo, testo, pulsanti, predefinita }) {
+    const d = $('domanda');
+    $('domanda-titolo').textContent = titolo;
+    $('domanda-testo').textContent = testo;
+    const box = $('domanda-pulsanti');
+    box.textContent = '';
+    // La risposta arriva subito dal clic: l'evento close del dialog può arrivare in ritardo.
+    return new Promise((ok) => {
+      let fatto = false;
+      const fine = (id) => { if (!fatto) { fatto = true; ok(id); } };
+      for (const p of pulsanti) {
+        box.append(h('button', { type: 'button', class: p.classe, onclick: () => { fine(p.id); d.close(); } }, p.testo));
+      }
+      d.addEventListener('close', () => fine(predefinita), { once: true });
+      d.showModal();
+    });
+  }
+
+  // Etichetta nell'intestazione: Bozza, Rev. N, Rev. N · modificato.
+  function mostraStato() {
+    const el = $('stato-incarico');
+    if (!incarico) return;
+    if (!ufficiale) {
+      el.textContent = 'Bozza';
+      el.className = 'stato';
+      el.title = "Non ancora salvato con «Genera PDF». Intanto si salva da solo nell'archivio, tra «Da completare».";
+    } else if (modificato()) {
+      el.textContent = `Rev. ${ufficiale.rev} · modificato`;
+      el.className = 'stato da-salvare';
+      el.title = `Modifiche non salvate: uscendo, l'app chiede se salvarle come Rev. ${ufficiale.rev + 1}. Anche «Genera PDF» le salva.`;
+    } else {
+      el.textContent = `Rev. ${ufficiale.rev}`;
+      el.className = 'stato salvato';
+      el.title = `Salvato il ${dataOra(ufficiale.salvato)}`;
     }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') salvaSubito(); });
@@ -395,8 +640,7 @@
     aggiorna();
   }
 
-  function calcolaAvvisi() {
-    const v = incarico.valori;
+  function calcolaAvvisi(v = incarico.valori) {
     const out = [];
     for (const [id, voce] of campi) {
       const c = voce.campo;
@@ -459,69 +703,186 @@
 
     const rs = String(v.ragioneSociale || '').trim();
     $('titolo-incarico').textContent = (rs || 'Nuovo incarico') + (v.data ? ' · ' + GeneraPdf.dataItaliana(v.data) : '');
+    mostraStato();
   }
 
   // ---------- Apertura incarichi ----------
-  function apriIncarico(inc) {
-    incarico = inc;
-    incarico.valori = incarico.valori || {};
-    incarico.firme = incarico.firme || {};
-    incarico.timbri = incarico.timbri || {};
-    incarico.prezziAuto = incarico.prezziAuto || {};
+  // Per gli incarichi salvati il form lavora su una copia: la revisione cambia solo con Genera PDF
+  // o «Salva». riprendi: parte dalle modifiche in sospeso, se ci sono.
+  function apriIncarico(rec, riprendi = false) {
+    normalizza(rec);
+    clearTimeout(timer);
     sporco = false;
+    if (rec.stato === 'salvato') {
+      const { modifiche, ...resto } = rec;
+      ufficiale = resto;
+      const base = riprendi && modifiche ? modifiche : resto;
+      incarico = {
+        id: rec.id, creato: rec.creato, modificato: riprendi && modifiche ? modifiche.modificato : rec.modificato,
+        stato: 'salvato', ...copia(dati(base)),
+      };
+    } else {
+      ufficiale = null;
+      incarico = { ...rec, ...dati(rec) };
+    }
     memoria.scrivi('incaricoCorrente', incarico.id);
     costruisciForm();
     window.scrollTo(0, 0);
   }
 
+  // Dall'archivio. Se l'incarico ha modifiche lasciate in sospeso (es. app chiusa dal telefono
+  // prima di poter chiedere), si sceglie se riprenderle o tornare alla revisione salvata.
+  async function apriDaArchivio(inc) {
+    if (incarico && inc.id === incarico.id) { $('archivio').close(); return; }
+    if (!(await puoiLasciare())) return;
+    let riprendi = false;
+    if (inc.modifiche) {
+      riprendi = await chiedi({
+        titolo: 'Modifiche non salvate',
+        testo: `«${nomeIncarico(inc)}» ha delle modifiche non salvate del ${dataOra(inc.modifiche.modificato)}, fatte dopo la Rev. ${inc.rev}. Vuoi riprenderle?`,
+        pulsanti: [
+          { id: 'riprendi', testo: 'Riprendi le modifiche', classe: 'primario grande' },
+          { id: 'scarta', testo: `Scartale e apri la Rev. ${inc.rev}`, classe: 'pericolo' },
+        ],
+        predefinita: 'riprendi',
+      }) === 'riprendi';
+    }
+    apriIncarico(inc, riprendi);
+    $('archivio').close();
+    if (inc.modifiche && !riprendi) {
+      try { await scartaModifiche(); } catch (e) { console.error(e); }
+    }
+  }
+
   $('nuovo').addEventListener('click', async () => {
-    await salvaSubito();
+    if (!(await puoiLasciare())) return;
     apriIncarico(nuovoIncarico());
   });
 
   // ---------- Archivio ----------
+  // Due gruppi: «Da completare» (bozze, Genera PDF mai premuto) e «Salvati» (a revisioni).
   async function mostraArchivio() {
     await salvaSubito();
-    const ul = $('archivio-elenco');
-    ul.textContent = '';
-    const tutti = (await DB.tutti('incarichi')).sort((a, b) => String(b.modificato).localeCompare(String(a.modificato)));
-    if (!tutti.length) ul.append(h('li', { class: 'vuoto' }, 'Nessun incarico salvato.'));
-    for (const inc of tutti) {
-      const v = inc.valori || {};
-      const nome = String(v.ragioneSociale || '').trim() || '(senza ragione sociale)';
-      const dettagli = [
-        v.data ? 'Data ' + GeneraPdf.dataItaliana(v.data) : null,
-        'modificato ' + dataOra(inc.modificato),
-        inc.pdf ? 'PDF generato' : null,
-      ].filter(Boolean).join(' · ');
-      ul.append(h('li', { class: incarico && inc.id === incarico.id ? 'corrente' : '' },
-        h('div', { class: 'nome' }, nome),
-        h('div', { class: 'dettagli' }, dettagli),
-        h('div', { class: 'pulsanti' },
-          h('button', { type: 'button', onclick: () => { apriIncarico(inc); $('archivio').close(); } }, 'Apri'),
-          h('button', {
-            type: 'button',
-            onclick: async () => {
-              const copia = nuovoIncarico(inc);
-              apriIncarico(copia);
-              sporco = true;
-              await salvaSubito();
-              $('archivio').close();
-            },
-          }, 'Duplica'),
-          h('button', {
-            type: 'button', class: 'pericolo',
-            onclick: async () => {
-              if (!confirm(`Eliminare l'incarico "${nome}"? Non si può annullare.`)) return;
-              await DB.cancella('incarichi', inc.id);
-              if (incarico && inc.id === incarico.id) apriIncarico(nuovoIncarico());
-              mostraArchivio();
-            },
-          }, 'Elimina'))));
+    const box = $('archivio-elenco');
+    box.textContent = '';
+    const tutti = (await DB.tutti('incarichi')).map(normalizza)
+      .sort((a, b) => String(b.modificato).localeCompare(String(a.modificato)));
+    const bozze = tutti.filter((x) => x.stato === 'bozza');
+    const salvati = tutti.filter((x) => x.stato === 'salvato');
+    if (!tutti.length) box.append(h('ul', { class: 'elenco' }, h('li', { class: 'vuoto' }, 'Nessun incarico salvato.')));
+
+    if (bozze.length) {
+      box.append(
+        h('h2', { class: 'gruppo' }, `Da completare (${bozze.length})`),
+        h('p', { class: 'gruppo-nota' }, "Bozze: «Genera PDF» non è ancora stato premuto. Si salvano da sole a ogni modifica."));
+      const limite = Date.now() - GIORNI_BOZZA_VECCHIA * 864e5;
+      const vecchie = bozze.filter((x) => Date.parse(x.modificato) < limite && !(incarico && x.id === incarico.id));
+      if (vecchie.length) {
+        box.append(h('div', { class: 'gruppo-azioni' }, h('button', {
+          type: 'button', class: 'pericolo piccolo',
+          onclick: async () => {
+            const n = vecchie.length;
+            const quali = n === 1 ? 'la bozza ferma' : `le ${n} bozze ferme`;
+            if (!confirm(`Eliminare ${quali} da più di ${GIORNI_BOZZA_VECCHIA} giorni? Non si può annullare.`)) return;
+            for (const x of vecchie) await DB.cancella('incarichi', x.id);
+            mostraArchivio();
+          },
+        }, `Elimina bozze vecchie (${vecchie.length})`)));
+      }
+      box.append(h('ul', { class: 'elenco' }, ...bozze.map(voceArchivio)));
+    }
+
+    if (salvati.length) {
+      box.append(
+        h('h2', { class: 'gruppo' }, `Salvati (${salvati.length})`),
+        h('p', { class: 'gruppo-nota' }, 'Salvati con «Genera PDF». Ogni salvataggio dopo una modifica è una revisione nuova.'),
+        h('ul', { class: 'elenco' }, ...salvati.map(voceArchivio)));
     }
     $('info-modulo').textContent = `Versione del modulo: ${pacchetto.versione}.`;
     $('info-app').textContent = `Versione dell'app: ${NOVITA[0].versione}, del ${GeneraPdf.dataItaliana(NOVITA[0].data)}.`;
   }
+
+  function voceArchivio(inc) {
+    const v = inc.valori;
+    const nome = nomeIncarico(inc);
+    const dettagli = [];
+    if (v.data) dettagli.push('Data ' + GeneraPdf.dataItaliana(v.data));
+    if (inc.stato === 'bozza') {
+      dettagli.push('modificata ' + dataOra(inc.modificato));
+      const n = calcolaAvvisi(v).length;
+      if (n) dettagli.push(n === 1 ? '1 cosa da controllare' : `${n} cose da controllare`);
+    } else {
+      dettagli.push(`Rev. ${inc.rev} del ${dataOra(inc.salvato)}`);
+      dettagli.push(inc.pdf ? 'PDF generato' : 'PDF non generato');
+    }
+    const revisioni = inc.stato === 'salvato' ? inc.precedenti.length + 1 : 0;
+    return h('li', { class: incarico && inc.id === incarico.id ? 'corrente' : '' },
+      h('div', { class: 'nome' }, nome),
+      h('div', { class: 'dettagli' }, dettagli.join(' · ')),
+      inc.modifiche ? h('div', { class: 'attenzione' }, `Modifiche non salvate del ${dataOra(inc.modifiche.modificato)}`) : null,
+      h('div', { class: 'pulsanti' },
+        h('button', { type: 'button', onclick: () => apriDaArchivio(inc) }, 'Apri'),
+        h('button', {
+          type: 'button',
+          onclick: async () => {
+            if (!(await puoiLasciare())) return;
+            // riletto: se era l'incarico aperto, potrebbe essere appena diventato una revisione nuova
+            const base = normalizza((await DB.leggi('incarichi', inc.id)) || inc);
+            apriIncarico(nuovoIncarico(base));
+            sporco = true;
+            await salvaSubito();
+            $('archivio').close();
+          },
+        }, 'Duplica'),
+        h('button', {
+          type: 'button', class: 'pericolo',
+          onclick: async () => {
+            const tutte = revisioni > 1 ? ` con tutte le sue ${revisioni} revisioni` : '';
+            if (!confirm(`Eliminare l'incarico "${nome}"${tutte}? Non si può annullare.`)) return;
+            await DB.cancella('incarichi', inc.id);
+            if (incarico && inc.id === incarico.id) apriIncarico(nuovoIncarico());
+            mostraArchivio();
+          },
+        }, 'Elimina')),
+      revisioni > 1 ? elencoRevisioni(inc) : null);
+  }
+
+  // Tutte le revisioni di un incarico salvato, la più recente in cima, ognuna col suo PDF.
+  function elencoRevisioni(inc) {
+    const tutte = [
+      { rev: inc.rev, salvato: inc.salvato, pdf: inc.pdf, ...dati(inc), attuale: true },
+      ...[...inc.precedenti].reverse(),
+    ];
+    return h('details', { class: 'revisioni' },
+      h('summary', {}, `Revisioni (${tutte.length})`),
+      h('ul', {}, ...tutte.map((r) => {
+        const btn = h('button', { type: 'button', class: 'piccolo' }, 'PDF');
+        btn.addEventListener('click', () => pdfRevisione(r, btn));
+        return h('li', {},
+          h('span', {}, `Rev. ${r.rev}${r.attuale ? ' (attuale)' : ''} · salvata ${dataOra(r.salvato)}`
+            + (r.pdf ? '' : ' · PDF non generato')),
+          btn);
+      })));
+  }
+
+  // Rifà il PDF di una revisione così com'era (col modulo attuale).
+  async function pdfRevisione(r, btn) {
+    const testo = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Preparo…';
+    try {
+      const bytes = await generaPdf(r, r.rev);
+      mostraRisultato(bytes, GeneraPdf.nomeFile(pacchetto.modulo, r.valori, r.rev),
+        `PDF della Rev. ${r.rev}, salvata il ${dataOra(r.salvato)}.`);
+    } catch (e) {
+      console.error(e);
+      alert('Non sono riuscito a generare il PDF: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = testo;
+    }
+  }
+
   $('apri-archivio').addEventListener('click', async () => {
     await mostraArchivio();
     $('archivio').showModal();
@@ -550,8 +911,8 @@
   $('esporta').addEventListener('click', async () => {
     await salvaSubito();
     const tutti = await DB.tutti('incarichi');
-    const dati = { tipo: 'incarichi-dpr462', esportato: new Date().toISOString(), incarichi: tutti };
-    const blob = new Blob([JSON.stringify(dati)], { type: 'application/json' });
+    const contenuto = { tipo: 'incarichi-dpr462', esportato: new Date().toISOString(), incarichi: tutti };
+    const blob = new Blob([JSON.stringify(contenuto)], { type: 'application/json' });
     offriFile(blob, `copia-incarichi-${GeneraPdf.oggiIso()}.json`);
   });
 
@@ -560,10 +921,10 @@
     e.target.value = '';
     if (!file) return;
     try {
-      const dati = JSON.parse(await file.text());
-      if (dati.tipo !== 'incarichi-dpr462' || !Array.isArray(dati.incarichi)) throw new Error('non è una copia degli incarichi');
+      const contenuto = JSON.parse(await file.text());
+      if (contenuto.tipo !== 'incarichi-dpr462' || !Array.isArray(contenuto.incarichi)) throw new Error('non è una copia degli incarichi');
       let n = 0;
-      for (const inc of dati.incarichi) {
+      for (const inc of contenuto.incarichi) {
         if (!inc || !inc.id || typeof inc.valori !== 'object') continue;
         const esistente = await DB.leggi('incarichi', inc.id);
         if (!esistente || String(inc.modificato) > String(esistente.modificato)) {
@@ -587,40 +948,64 @@
 
   // ---------- Generazione PDF ----------
   let urlPdf = null;
-  async function generaPdf() {
-    await salvaSubito();
+  // d: { valori, firme, timbri } (l'incarico aperto o una revisione); rev finisce nel titolo del PDF.
+  function generaPdf(d = incarico, rev = 0) {
     return GeneraPdf.genera({
       modulo: pacchetto.modulo, modelli: pacchetto.modelli,
-      valori: incarico.valori, firme: incarico.firme, timbri: incarico.timbri, debug: DEBUG,
+      valori: d.valori, firme: d.firme, timbri: d.timbri, debug: DEBUG, rev,
     });
   }
 
+  // nota: riga sotto il nome del file; errore: avviso in evidenza (es. salvataggio non riuscito).
+  function mostraRisultato(bytes, nome, nota = '', errore = '') {
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    if (urlPdf) URL.revokeObjectURL(urlPdf);
+    urlPdf = URL.createObjectURL(blob);
+    $('risultato-nome').textContent = nome;
+    $('risultato-nota').textContent = nota;
+    $('risultato-nota').hidden = !nota;
+    $('risultato-errore').textContent = errore;
+    $('risultato-errore').hidden = !errore;
+    $('apri-pdf').href = urlPdf;
+    $('scarica-pdf').href = urlPdf;
+    $('scarica-pdf').download = nome;
+    const file = new File([blob], nome, { type: 'application/pdf' });
+    const puoCondividere = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    $('condividi').hidden = !puoCondividere;
+    $('condividi').onclick = () => navigator.share({ files: [file], title: nome }).catch((e) => {
+      if (e.name !== 'AbortError') alert('Condivisione non riuscita: ' + e.message);
+    });
+    $('risultato').showModal();
+  }
+
+  // Genera PDF salva l'incarico: il PDF si fa da un'istantanea dei dati e quella stessa istantanea
+  // diventa la revisione, anche se mentre si prepara il PDF si tocca il form.
   $('genera').addEventListener('click', async () => {
     const btn = $('genera');
     btn.disabled = true;
     btn.textContent = 'Preparo il PDF…';
     try {
-      const bytes = await generaPdf();
-      const nome = GeneraPdf.nomeFile(pacchetto.modulo, incarico.valori);
-      const blob = new Blob([bytes], { type: 'application/pdf' });
-      if (urlPdf) URL.revokeObjectURL(urlPdf);
-      urlPdf = URL.createObjectURL(blob);
-      $('risultato-nome').textContent = nome;
-      $('apri-pdf').href = urlPdf;
-      $('scarica-pdf').href = urlPdf;
-      $('scarica-pdf').download = nome;
-      const file = new File([blob], nome, { type: 'application/pdf' });
-      const puoCondividere = !!(navigator.canShare && navigator.canShare({ files: [file] }));
-      $('condividi').hidden = !puoCondividere;
-      $('condividi').onclick = () => navigator.share({ files: [file], title: nome }).catch((e) => {
-        if (e.name !== 'AbortError') alert('Condivisione non riuscita: ' + e.message);
-      });
-      incarico.pdf = new Date().toISOString();
-      salva();
-      $('risultato').showModal();
-    } catch (e) {
-      console.error(e);
-      alert('Non sono riuscito a generare il PDF: ' + e.message);
+      await salvaSubito();
+      const istantanea = copia(dati(incarico));
+      const rev = prossimaRev(istantanea);
+      let bytes;
+      try {
+        bytes = await generaPdf(istantanea, rev);
+      } catch (e) {
+        console.error(e);
+        alert('Non sono riuscito a generare il PDF: ' + e.message);
+        return;
+      }
+      let nota = '';
+      let errore = '';
+      try {
+        const rec = await salvaRevisione({ pdf: true, istantanea });
+        nota = `Salvato nell'archivio: Rev. ${rec.rev}.`;
+      } catch (e) {
+        console.error(e);
+        errore = `Il PDF è pronto ma l'incarico NON è stato salvato nell'archivio (${e.message}). Condividi il PDF, poi riprova «Genera PDF».`;
+      }
+      mostraRisultato(bytes, GeneraPdf.nomeFile(pacchetto.modulo, istantanea.valori, rev), nota, errore);
     } finally {
       btn.disabled = false;
       btn.textContent = 'Genera PDF';
@@ -754,6 +1139,45 @@
     if (!bloccata() && Number(memoria.leggi('novitaViste')) < NOVITA[0].versione) mostraNovita(true);
   }
   $('apri-novita').addEventListener('click', () => mostraNovita(false));
+
+  // ---------- Segnala un problema ----------
+  // Prepara una mail (mailto) col testo scritto e i dati tecnici: versioni, telefono, stato
+  // dell'incarico aperto e ultimi errori. Mai i dati dei clienti. La invia chi la scrive, dalla
+  // sua app di posta, dove può aggiungere uno screenshot.
+  const MAIL_SEGNALAZIONI = 'laboratorio@itec-cert.it';
+  $('segnala-mail').textContent = MAIL_SEGNALAZIONI;
+
+  function testoSegnalazione() {
+    const descrizione = $('segnala-testo').value.trim();
+    const errori = ultimiErrori();
+    return [
+      descrizione || '(Scrivi qui cosa è successo e cosa stavi facendo.)',
+      '',
+      '--- Dati tecnici (senza dati dei clienti) ---',
+      `App: versione ${NOVITA[0].versione} del ${GeneraPdf.dataItaliana(NOVITA[0].data)}`,
+      `Modulo: ${pacchetto ? pacchetto.versione : 'non sbloccato'}`,
+      `Incarico aperto: ${incarico ? $('stato-incarico').textContent : 'nessuno'}`,
+      `Installata: ${installata() ? 'sì' : 'no, aperta nel browser'} · In rete: ${navigator.onLine === false ? 'no' : 'sì'}`,
+      `Schermo: ${screen.width}×${screen.height}`,
+      `Telefono e browser: ${navigator.userAgent}`,
+      `Inviata: ${dataOra(new Date().toISOString())}`,
+      'Ultimi errori:',
+      ...(errori.length ? errori.map((x) => `- ${dataOra(x.quando)}: ${x.testo}`) : ['- nessuno']),
+    ].join('\r\n');
+  }
+  function linkSegnalazione() {
+    const oggetto = `Incarico 462 - segnalazione problema (app v${NOVITA[0].versione})`;
+    return `mailto:${MAIL_SEGNALAZIONI}?subject=${encodeURIComponent(oggetto)}&body=${encodeURIComponent(testoSegnalazione())}`;
+  }
+
+  $('apri-segnala').addEventListener('click', () => {
+    $('segnala-testo').value = '';
+    $('segnala-invia').href = linkSegnalazione();
+    $('segnala').showModal();
+  });
+  // Il link si aggiorna prima di aprirsi: un vero <a> si apre bene anche nell'app installata su iPhone.
+  $('segnala-invia').addEventListener('click', () => { $('segnala-invia').href = linkSegnalazione(); });
+  $('chiudi-segnala').addEventListener('click', () => $('segnala').close());
   $('chiudi-novita').addEventListener('click', () => { segnaNovitaViste(); $('novita').close(); });
   $('novita').addEventListener('cancel', segnaNovitaViste);
 
@@ -762,10 +1186,14 @@
     campi = GeneraPdf.indice(p.modulo);
     $('sblocco').hidden = true;
     $('app').hidden = false;
-    const id = memoria.leggi('incaricoCorrente');
+    // Password chiesta di nuovo per un modulo nuovo, con l'app aperta: si resta sull'incarico.
+    if (incarico) { costruisciForm(); return; }
+    // Ricarica (es. dopo «Aggiorna ora»): si riprende l'incarico di prima, modifiche comprese.
+    // App riaperta: si parte da un incarico nuovo; quelli lasciati a metà sono nell'archivio.
     let inc = null;
-    if (id) { try { inc = await DB.leggi('incarichi', id); } catch (e) { inc = null; } }
-    apriIncarico(inc || nuovoIncarico());
+    const id = memoria.leggi('incaricoCorrente');
+    if (STESSA_SESSIONE && id) { try { inc = await DB.leggi('incarichi', id); } catch (e) { inc = null; } }
+    apriIncarico(inc || nuovoIncarico(), true);
   }
 
   // ---------- Service worker ----------
@@ -933,8 +1361,13 @@
       },
       genera: generaPdf,
       stato: () => incarico,
+      ufficiale: () => ufficiale,
+      modificato,
+      record: (id) => DB.leggi('incarichi', id || incarico.id),
+      scriviRecord: (rec) => DB.scrivi('incarichi', rec),
       tariffa: (testo) => tariffa(numeroKw(testo)),
       salvaSubito,
+      salvaRevisione,
     };
   }
 

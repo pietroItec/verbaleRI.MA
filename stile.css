@@ -66,7 +66,7 @@ button, .pulsante {
   gap: 6px;
 }
 button.primario, .pulsante.primario { background: var(--primario); border-color: var(--primario); color: var(--primario-testo); font-weight: 600; }
-button.grande { width: 100%; font-size: 17px; min-height: 50px; }
+button.grande, .pulsante.grande { width: 100%; font-size: 17px; min-height: 50px; }
 button.pericolo { color: var(--errore); border-color: var(--errore); }
 button.piccolo, .pulsante.piccolo { min-height: 36px; padding: 6px 10px; font-size: 14px; }
 button:active { transform: translateY(1px); }
@@ -80,6 +80,16 @@ button:active { transform: translateY(1px); }
 }
 .barra .titolo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .barra .titolo span { color: var(--tenue); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Stato dell'incarico aperto: Bozza, Rev. N, Rev. N · modificato */
+.barra .sottotitolo { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.barra .sottotitolo #titolo-incarico { min-width: 0; }
+.barra .titolo .stato {
+  flex: none; font-size: 12px; font-weight: 600; line-height: 1; padding: 3px 7px; border-radius: 999px;
+  color: var(--tenue); background: var(--sfondo); border: 1px solid var(--bordo);
+}
+.barra .titolo .stato:empty { display: none; }
+.barra .titolo .stato.salvato { color: var(--primario); background: var(--accento); border-color: var(--primario); }
+.barra .titolo .stato.da-salvare { color: var(--avviso); background: var(--avviso-sfondo); border-color: var(--avviso); }
 .banner {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 10px 16px; background: var(--accento); border-bottom: 1px solid var(--bordo); font-size: 15px;
@@ -105,12 +115,15 @@ button:active { transform: translateY(1px); }
 .scheda .nota { margin: -4px 0 10px; color: var(--tenue); font-size: 14px; }
 .campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .campo > span { font-size: 14px; color: var(--tenue); }
-.campo input {
+.campo input, .campo textarea {
   font: inherit; font-size: 16px; /* niente zoom automatico su iPhone */
   width: 100%; padding: 10px 12px; min-height: 44px;
   border: 1px solid var(--bordo); border-radius: 10px; background: var(--carta); color: var(--testo);
 }
-.campo input:focus { outline: 2px solid var(--primario); outline-offset: 1px; }
+.campo input:focus, .campo textarea:focus { outline: 2px solid var(--primario); outline-offset: 1px; }
+.campo textarea { resize: vertical; line-height: 1.4; }
+#segnala .nota { color: var(--tenue); font-size: 14px; }
+#segnala .indirizzo { color: var(--testo); user-select: all; -webkit-user-select: all; white-space: nowrap; }
 .campo.da-controllare input { border-color: var(--avviso); background: var(--avviso-sfondo); }
 .campo .aiuto { font-size: 13px; color: var(--avviso); }
 .campo .suggerimento {
@@ -208,14 +221,29 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .passi .nome-file { user-select: all; -webkit-user-select: all; }
 .icona { width: 1.25em; height: 1.25em; vertical-align: -0.25em; color: var(--primario); }
 .elenco { list-style: none; margin: 0; padding: 8px 16px; }
-.elenco li {
+.elenco > li {
   background: var(--carta); border: 1px solid var(--bordo); border-radius: var(--raggio);
   padding: 12px; margin: 10px 0;
 }
-.elenco li.corrente { border-color: var(--primario); }
+.elenco > li.corrente { border-color: var(--primario); }
 .elenco .nome { font-weight: 600; }
 .elenco .dettagli { color: var(--tenue); font-size: 14px; margin: 2px 0 8px; }
+.elenco .attenzione { color: var(--avviso); font-size: 14px; font-weight: 600; margin: -4px 0 8px; }
 .elenco .vuoto { color: var(--tenue); text-align: center; }
+/* Archivio: gruppi «Da completare» e «Salvati», revisioni */
+.gruppo { font-size: 17px; margin: 18px 16px 0; color: var(--primario); }
+.gruppo-nota { margin: 2px 16px 0; color: var(--tenue); font-size: 14px; }
+.gruppo-azioni { margin: 8px 16px 0; }
+.revisioni { margin-top: 10px; font-size: 14px; }
+.revisioni summary { cursor: pointer; color: var(--primario); font-weight: 600; padding: 4px 0; }
+.revisioni ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.revisioni li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 0; border-top: 1px solid var(--bordo);
+}
+.revisioni li span { color: var(--tenue); }
+#risultato .nota, #domanda p { color: var(--tenue); font-size: 15px; }
+#domanda h2 { margin-top: 0; }
 .strumenti { padding: 8px 16px 40px; }
 .strumenti h2 { font-size: 16px; margin: 20px 0 4px; }
 .strumenti p { color: var(--tenue); font-size: 14px; margin: 4px 0 10px; }

@@ -4,6 +4,19 @@
 // ('incarico-v' + versione): dopo l'aggiornamento il telefono mostra da solo le voci nuove.
 const NOVITA = [
   {
+    versione: 7,
+    data: '2026-12-03',
+    voci: [
+      "Quando apri l'app parte sempre un incarico nuovo. Quelli lasciati a metà (senza «Genera PDF») si salvano da soli e li trovi nell'Archivio, sotto «Da completare».",
+      "«Genera PDF» salva l'incarico, anche se mancano firme o ci sono avvisi. Il primo salvataggio è la Rev. 0; ogni salvataggio dopo una modifica è una revisione nuova (Rev. 1, Rev. 2…). In alto vedi a che revisione sei.",
+      "Se riapri un incarico salvato e lo modifichi, quando passi a un altro l'app chiede se salvare le modifiche come revisione nuova. Le revisioni vecchie restano: nell'Archivio, sotto «Revisioni», puoi rifare il PDF di ognuna.",
+      "Se il telefono chiude l'app mentre modifichi un incarico salvato, le modifiche restano da parte: riaprendolo scegli se riprenderle o scartarle.",
+      "Dalla Rev. 1 in poi il nome del PDF finisce con «rev1», «rev2»…",
+      "Le bozze ferme da più di 30 giorni si eliminano tutte insieme con «Elimina bozze vecchie» nell'Archivio.",
+      "Qualcosa non va? Nell'Archivio c'è «Segnala un problema»: scrivi cosa è successo e si apre la mail per il laboratorio, già pronta. I dati dei clienti non ci finiscono.",
+    ],
+  },
+  {
     versione: 6,
     data: '2026-12-02',
     voci: [

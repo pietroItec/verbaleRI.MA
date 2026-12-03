@@ -50,7 +50,7 @@
     <header class="barra">
       <div class="titolo">
         <strong>Incarico DPR 462</strong>
-        <span id="titolo-incarico"></span>
+        <div class="sottotitolo"><span id="stato-incarico" class="stato"></span><span id="titolo-incarico"></span></div>
       </div>
       <button type="button" id="apri-archivio">Archivio</button>
       <button type="button" id="nuovo" class="primario">Nuovo</button>
@@ -73,11 +73,14 @@
       <div class="titolo"><strong>Archivio</strong><span>salvato solo su questo telefono</span></div>
       <button type="button" id="chiudi-archivio">Chiudi</button>
     </header>
-    <ul id="archivio-elenco" class="elenco"></ul>
+    <div id="archivio-elenco"></div>
     <section class="strumenti">
       <h2>Novità</h2>
       <p id="info-app"></p>
       <button type="button" id="apri-novita">Cosa è cambiato</button>
+      <h2>Problemi con l'app</h2>
+      <p>Qualcosa non funziona? Manda una segnalazione: si apre la posta con la mail già pronta.</p>
+      <button type="button" id="apri-segnala">Segnala un problema</button>
       <div id="installa-sezione" hidden>
         <h2>App sul telefono</h2>
         <p>Installala per aprirla dall'icona, anche senza rete.</p>
@@ -101,11 +104,36 @@
   <dialog id="risultato" class="pannello piccolo">
     <h2>PDF pronto</h2>
     <p id="risultato-nome" class="nome-file"></p>
+    <p id="risultato-nota" class="nota" hidden></p>
+    <p id="risultato-errore" class="errore" role="alert" hidden></p>
     <div class="pulsanti colonna">
       <button type="button" id="condividi" class="primario grande">Condividi…</button>
       <a id="apri-pdf" class="pulsante" target="_blank" rel="noopener">Apri</a>
       <a id="scarica-pdf" class="pulsante">Scarica</a>
       <button type="button" id="chiudi-risultato">Chiudi</button>
+    </div>
+  </dialog>
+
+  <!-- Domande (salvare le modifiche, riprendere quelle in sospeso) -->
+  <dialog id="domanda" class="pannello piccolo">
+    <h2 id="domanda-titolo"></h2>
+    <p id="domanda-testo"></p>
+    <div id="domanda-pulsanti" class="pulsanti colonna"></div>
+  </dialog>
+
+  <!-- Segnalazione di un problema: prepara una mail (app.js, MAIL_SEGNALAZIONI) -->
+  <dialog id="segnala" class="pannello piccolo">
+    <h2>Segnala un problema</h2>
+    <label class="campo">
+      <span>Cosa è successo? Cosa stavi facendo?</span>
+      <textarea id="segnala-testo" rows="5"></textarea>
+    </label>
+    <p class="nota">Si apre la tua app di posta con la mail per <b id="segnala-mail" class="indirizzo"></b>.
+      Contiene anche i dati tecnici dell'app (versione, telefono, ultimi errori), non i dati dei clienti.
+      Prima di inviarla puoi aggiungere uno screenshot.</p>
+    <div class="pulsanti colonna">
+      <a id="segnala-invia" class="pulsante primario grande" href="mailto:">Prepara la mail</a>
+      <button type="button" id="chiudi-segnala">Chiudi</button>
     </div>
   </dialog>
 
