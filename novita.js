@@ -4,6 +4,17 @@
 // ('incarico-v' + versione): dopo l'aggiornamento il telefono mostra da solo le voci nuove.
 const NOVITA = [
   {
+    versione: 9,
+    data: '2026-12-09',
+    voci: [
+      "Archivio: in alto c'è «Cerca». Scrivi il nome del cliente, la partita IVA, la sede, l'anno o la data e restano solo gli incarichi che corrispondono. Da lì li apri o li duplichi per l'anno dopo o per un'altra sede.",
+      "Nell'Archivio sotto il nome del cliente compare anche l'ubicazione degli impianti, così distingui gli incarichi di sedi diverse della stessa azienda.",
+      "Codice fiscale uguale alla partita IVA (aziende): non viene più segnalato come sbagliato, anche se scritto con «IT» davanti.",
+      "Informativa privacy (MD.003): oltre al timbro ora ci va anche la firma del cliente.",
+      "Per la firma sulla privacy serve la nuova versione del modulo: l'app chiede una volta la password.",
+    ],
+  },
+  {
     versione: 8,
     data: '2026-12-03',
     voci: [

@@ -73,6 +73,11 @@
       <div class="titolo"><strong>Archivio</strong><span>salvato solo su questo telefono</span></div>
       <button type="button" id="chiudi-archivio">Chiudi</button>
     </header>
+    <div class="cerca">
+      <input type="search" id="cerca-archivio" placeholder="Cerca: cliente, P.IVA, sede, anno…"
+        aria-label="Cerca negli incarichi" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
+      <p id="cerca-esito" class="cerca-esito" role="status" hidden></p>
+    </div>
     <div id="archivio-elenco"></div>
     <section class="strumenti">
       <h2>Novità</h2>
@@ -201,6 +206,7 @@
 
   <script src="vendor/pdf-lib.min.js"></script>
   <script src="cifratura.js"></script>
+  <script src="testi.js"></script>
   <script src="novita.js"></script>
   <script src="immagini.js"></script>
   <script src="firma.js"></script>

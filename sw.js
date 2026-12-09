@@ -4,13 +4,14 @@
 // blocca su "Aggiornamento necessario" finché non si aggiorna.
 // Il modulo cifrato (dati.bin) invece va sempre prima in rete e poi in cache, quindi un modulo
 // nuovo arriva anche senza cambiare VERSIONE.
-const VERSIONE = 'incarico-v8';
+const VERSIONE = 'incarico-v9';
 const FILE = [
   './',
   'index.html',
   'stile.css',
   'app.js',
   'cifratura.js',
+  'testi.js',
   'novita.js',
   'immagini.js',
   'firma.js',

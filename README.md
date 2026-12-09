@@ -49,10 +49,11 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
     sfondo». «Cancella firma» non tocca il timbro.
 - **Colore dell'app**: nell'Archivio, blu, verde, bordeaux o grigio. Vale solo per quel telefono.
 - In basso, «cose da controllare» elenca PEC mancante, POD mancante con A3, CF o P.IVA sbagliati.
-  Sono solo avvisi: il PDF si genera lo stesso.
+  Un CF uguale alla P.IVA della stessa sezione (aziende) va bene, anche con «IT» davanti: se quel
+  numero è sbagliato, l'avviso compare solo sulla P.IVA. Sono solo avvisi: il PDF si genera lo stesso.
 - **Informativa privacy (MD.003)**: è sempre nel PDF, come ultima pagina dopo l'incarico e gli
   allegati, così al cliente si manda un file solo. Ha già il rappresentante legale dopo «Io sottoscritto»,
-  la data dell'incarico e il timbro del cliente (senza la firma col dito, che resta sull'incarico).
+  la data dell'incarico, il timbro e la firma del cliente (gli stessi dell'incarico).
   Se un dato manca, resta la riga di puntini da compilare a mano.
 - **Genera PDF** → **Condividi** (Mail, WhatsApp, Salva su File, Stampa) oppure **Apri** / **Scarica**.
 - **Genera PDF salva l'incarico**, anche con firme mancanti o avvisi aperti: diventa la **Rev. 0**.
@@ -66,12 +67,18 @@ Indirizzo: <https://pietroitec.github.io/verbaleRI.MA/>
   - Se il telefono chiude l'app mentre modifichi un incarico salvato, le modifiche restano da
     parte: riaprendolo dall'Archivio scegli **Riprendi le modifiche** o **Scartale**.
 - **Archivio**, in due gruppi:
+  - **Cerca**, in alto: restano gli incarichi che contengono tutte le parole scritte, in qualsiasi
+    campo (ragione sociale, CF/P.IVA, sede, ubicazione, Ref., referente…) o la data (`2025`,
+    `03/12/2025`). Maiuscole, accenti e punti non contano («srl» trova «S.r.l.»). La ricerca resta
+    finché l'app è aperta; la ✕ del campo la cancella. Mentre cerchi **Elimina bozze vecchie** non
+    compare.
   - **Da completare**: le bozze, con quante cose restano da controllare. **Elimina bozze vecchie**
     compare se ce ne sono ferme da più di 30 giorni (chiede conferma; da sole non si cancellano).
   - **Salvati**: revisione, data e se il PDF è stato generato. In **Revisioni** c'è l'elenco di tutte
     le revisioni, ognuna col pulsante **PDF** per rifarlo così com'era.
+  - Sotto il nome c'è l'ubicazione degli impianti, per distinguere le sedi della stessa azienda.
   - Per ognuno: riapri, **duplica** (nuova bozza con lo stesso cliente, data di oggi, senza firme né
-    timbri) o elimina (con tutte le revisioni).
+    timbri: per l'offerta dell'anno dopo o per un'altra sede) o elimina (con tutte le revisioni).
 - **Segnala un problema** (nell'Archivio): scrivi cosa è successo e si apre l'app di posta con la
   mail per laboratorio@itec-cert.it già pronta. Contiene versione dell'app e del modulo, telefono,
   stato dell'incarico aperto e gli ultimi 5 errori, mai i dati dei clienti. Prima di inviarla si può
@@ -208,7 +215,9 @@ Controlli veloci (un paio di secondi, senza browser) delle regole di questa pagi
 - **modulo e tariffe** (da `privato\`): riferimenti tra i campi, posizioni dentro le pagine dei
   PDF, fasce delle tariffe in ordine;
 - **codice**: sintassi dei JavaScript (con QuickJS), elementi di `index.html` cercati dagli
-  script, sintassi degli script Python.
+  script, sintassi degli script Python;
+- **testi** (`testi.js`, con QuickJS e numeri inventati): controllo di CF e P.IVA, CF uguale alla
+  P.IVA accettato, ricerca nell'archivio (accenti, punti, più parole, date).
 
 Le prove non contengono niente del modulo: quello che serve lo leggono da `privato\` quando
 partono. Senza `privato\` (altro PC) quelle prove vengono saltate e il motivo viene scritto.

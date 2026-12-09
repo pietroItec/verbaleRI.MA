@@ -150,36 +150,6 @@
     };
   })();
 
-  // ---------- Controlli formali (CF e P.IVA) ----------
-  const DISPARI = {
-    0: 1, 1: 0, 2: 5, 3: 7, 4: 9, 5: 13, 6: 15, 7: 17, 8: 19, 9: 21,
-    A: 1, B: 0, C: 5, D: 7, E: 9, F: 13, G: 15, H: 17, I: 19, J: 21, K: 2, L: 4, M: 18,
-    N: 20, O: 11, P: 3, Q: 6, R: 8, S: 12, T: 14, U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23,
-  };
-  function pivaValida(v) {
-    const s = v.replace(/\s/g, '').replace(/^IT/i, '');
-    if (!/^\d{11}$/.test(s)) return false;
-    let somma = 0;
-    for (let i = 0; i < 10; i++) {
-      let d = Number(s[i]);
-      if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
-      somma += d;
-    }
-    return (10 - (somma % 10)) % 10 === Number(s[10]);
-  }
-  function cfValido(v) {
-    const s = v.replace(/\s/g, '').toUpperCase();
-    if (/^\d{11}$/.test(s)) return pivaValida(s); // CF numerico delle società
-    if (!/^[A-Z0-9]{16}$/.test(s)) return false;
-    let somma = 0;
-    for (let i = 0; i < 15; i++) {
-      const c = s[i];
-      if (i % 2 === 0) somma += DISPARI[c];
-      else somma += /\d/.test(c) ? Number(c) : c.charCodeAt(0) - 65;
-    }
-    return String.fromCharCode(65 + (somma % 26)) === s[15];
-  }
-
   // ---------- Stato ----------
   // Un incarico è una bozza finché non si preme «Genera PDF»: le bozze si salvano da sole a ogni
   // modifica. Da lì in poi è salvato a revisioni (Rev. 0, 1, 2…): il record nell'archivio cambia
@@ -641,6 +611,12 @@
     aggiorna();
   }
 
+  // P.IVA scritta nella stessa sezione del CF (cliente, delegante): un CF uguale va bene.
+  function pivaSezione(sez, v) {
+    const c = sez.campi.find((x) => x.formato === 'piva');
+    return c ? String(v[c.id] || '') : '';
+  }
+
   function calcolaAvvisi(v = incarico.valori) {
     const out = [];
     for (const [id, voce] of campi) {
@@ -653,10 +629,10 @@
         }
         continue;
       }
-      if (c.formato === 'cf' && !cfValido(valore)) {
+      if (c.formato === 'cf' && !Testi.cfAccettabile(valore, pivaSezione(voce.sezione, v))) {
         out.push({ id, testo: `${c.etichetta} (${voce.sezione.titolo}): non sembra valido, controlla i caratteri.` });
       }
-      if (c.formato === 'piva' && !pivaValida(valore)) {
+      if (c.formato === 'piva' && !Testi.pivaValida(valore)) {
         out.push({ id, testo: `${c.etichetta} (${voce.sezione.titolo}): servono 11 cifre con la cifra di controllo giusta.` });
       }
     }
@@ -762,15 +738,48 @@
 
   // ---------- Archivio ----------
   // Due gruppi: «Da completare» (bozze, Genera PDF mai premuto) e «Salvati» (a revisioni).
+  // La ricerca filtra tutti e due e resta finché l'app è aperta (non si salva sul telefono): si
+  // può aprire un incarico per guardarlo e tornare all'archivio a duplicarlo senza riscriverla.
+  let elencoArchivio = [];
+  let ricerca = '';
+
   async function mostraArchivio() {
     await salvaSubito();
+    elencoArchivio = (await DB.tutti('incarichi')).map(normalizza)
+      .sort((a, b) => String(b.modificato).localeCompare(String(a.modificato)));
+    $('cerca-archivio').value = ricerca;
+    disegnaArchivio();
+    $('info-modulo').textContent = `Versione del modulo: ${pacchetto.versione}.`;
+    $('info-app').textContent = `Versione dell'app: ${NOVITA[0].versione}, del ${GeneraPdf.dataItaliana(NOVITA[0].data)}.`;
+  }
+
+  // Tutto quello che è scritto nell'incarico (anche le modifiche non salvate); le date anche
+  // come gg/mm/aaaa, come si leggono nel PDF.
+  function testiIncarico(inc) {
+    const out = [];
+    for (const valori of [inc.valori, inc.modifiche && inc.modifiche.valori]) {
+      for (const v of Object.values(valori || {})) {
+        if (typeof v !== 'string' || !v.trim()) continue;
+        out.push(v);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) out.push(GeneraPdf.dataItaliana(v));
+      }
+    }
+    return out;
+  }
+
+  function disegnaArchivio() {
     const box = $('archivio-elenco');
     box.textContent = '';
-    const tutti = (await DB.tutti('incarichi')).map(normalizza)
-      .sort((a, b) => String(b.modificato).localeCompare(String(a.modificato)));
+    const cerca = ricerca.trim();
+    const tutti = cerca ? elencoArchivio.filter((x) => Testi.trova(cerca, testiIncarico(x))) : elencoArchivio;
     const bozze = tutti.filter((x) => x.stato === 'bozza');
     const salvati = tutti.filter((x) => x.stato === 'salvato');
-    if (!tutti.length) box.append(h('ul', { class: 'elenco' }, h('li', { class: 'vuoto' }, 'Nessun incarico salvato.')));
+    const esito = $('cerca-esito');
+    esito.hidden = !cerca;
+    esito.textContent = !cerca ? ''
+      : !tutti.length ? `Nessun incarico trovato per «${cerca}».`
+        : `${tutti.length === 1 ? '1 incarico trovato' : `${tutti.length} incarichi trovati`} per «${cerca}» su ${elencoArchivio.length}.`;
+    if (!elencoArchivio.length) box.append(h('ul', { class: 'elenco' }, h('li', { class: 'vuoto' }, 'Nessun incarico salvato.')));
 
     if (bozze.length) {
       box.append(
@@ -778,7 +787,8 @@
         h('p', { class: 'gruppo-nota' }, "Bozze: «Genera PDF» non è ancora stato premuto. Si salvano da sole a ogni modifica."));
       const limite = Date.now() - GIORNI_BOZZA_VECCHIA * 864e5;
       const vecchie = bozze.filter((x) => Date.parse(x.modificato) < limite && !(incarico && x.id === incarico.id));
-      if (vecchie.length) {
+      // durante una ricerca no: sembrerebbe che elimini solo le bozze trovate
+      if (vecchie.length && !cerca) {
         box.append(h('div', { class: 'gruppo-azioni' }, h('button', {
           type: 'button', class: 'pericolo piccolo',
           onclick: async () => {
@@ -799,8 +809,18 @@
         h('p', { class: 'gruppo-nota' }, 'Salvati con «Genera PDF». Ogni salvataggio dopo una modifica è una revisione nuova.'),
         h('ul', { class: 'elenco' }, ...salvati.map(voceArchivio)));
     }
-    $('info-modulo').textContent = `Versione del modulo: ${pacchetto.versione}.`;
-    $('info-app').textContent = `Versione dell'app: ${NOVITA[0].versione}, del ${GeneraPdf.dataItaliana(NOVITA[0].data)}.`;
+  }
+
+  $('cerca-archivio').addEventListener('input', (e) => {
+    ricerca = e.target.value;
+    disegnaArchivio();
+  });
+
+  // Ubicazione degli impianti, per distinguere gli incarichi di sedi diverse della stessa azienda.
+  function rigaUbicazione(v) {
+    const voce = campi && campi.get('ubicazione');
+    const testo = String(v.ubicazione || '').trim();
+    return voce && testo ? h('div', { class: 'dettagli ubicazione' }, `${voce.campo.etichetta}: ${testo}`) : null;
   }
 
   function voceArchivio(inc) {
@@ -819,6 +839,7 @@
     const revisioni = inc.stato === 'salvato' ? inc.precedenti.length + 1 : 0;
     return h('li', { class: incarico && inc.id === incarico.id ? 'corrente' : '' },
       h('div', { class: 'nome' }, nome),
+      rigaUbicazione(v),
       h('div', { class: 'dettagli' }, dettagli.join(' · ')),
       inc.modifiche ? h('div', { class: 'attenzione' }, `Modifiche non salvate del ${dataOra(inc.modifiche.modificato)}`) : null,
       h('div', { class: 'pulsanti' },
